@@ -12,7 +12,7 @@
 
 **Ход выполнения:** задачи 1–3 выполнены (коммиты `fe689cf`, `dadffd6`, `c78d1e3`). После них пользователь потребовал структуру по FSD — добавлена задача 4 (перенос в слои и проверка границ), остальные задачи сдвинуты на одну и написаны по FSD.
 
-**Проверено:** код задач 4–12 прогнан в копии проекта: 219 тестов, `tsc` без ошибок, `expo lint` без замечаний (включая правила границ слоёв), `npx expo export --platform android` собирает бандл. Задача 4 отдельно проверена поверх реального состояния репозитория после задачи 3 (50 тестов). Если команда ведёт себя не так, как написано в шаге, сначала сверьте версии пакетов из `package.json`, а не переписывайте код наугад.
+**Проверено:** код задач 4–12 прогнан в копии проекта: 220 тестов, `tsc` без ошибок, `expo lint` без замечаний (включая правила границ слоёв), `npx expo export --platform android` собирает бандл. Задача 4 отдельно проверена поверх реального состояния репозитория после задачи 3 (51 тест). Если команда ведёт себя не так, как написано в шаге, сначала сверьте версии пакетов из `package.json`, а не переписывайте код наугад.
 
 ## Global Constraints
 
@@ -1114,7 +1114,7 @@ git commit -m "feat: нижняя навигация Material 3 и экраны-
 Срез — папка со сегментами (`ui/`, `model/`) и публичным API `index.ts`. Правила, которые проверяет ESLint (`import/no-restricted-paths`, `import/no-cycle`, `no-restricted-imports`):
 1. слой не импортирует вышележащие слои (в том числе относительным путём `../..`);
 2. срез не импортирует соседний срез своего слоя (`pages/a` → `pages/b`, `entities/a` → `entities/b`);
-3. срез другого слоя импортируется только через `index.ts` (`@/pages/budget`, но не `@/pages/budget/ui/BudgetPage`);
+3. срез другого слоя импортируется только через `index.ts` (`@/pages/budget`, но не `@/pages/budget/ui/BudgetPage` и не `../pages/budget/ui/BudgetPage`);
 4. циклов нет.
 
 **Files:**
@@ -1276,10 +1276,12 @@ async function rules(file: string, code: string): Promise<string[]> {
   const run = spawnSync(
     process.execPath,
     [eslintBin, '--stdin', '--stdin-filename', path.join(root, file), '--format', 'json'],
-    { cwd: root, input: code, encoding: 'utf8' },
+    { cwd: root, input: code, encoding: 'utf8', timeout: 50_000 },
   );
+  if (run.error || !run.stdout) throw new Error(`ESLint не отработал: ${run.error?.message ?? run.stderr}`);
   const [result] = JSON.parse(run.stdout) as { messages: { ruleId: string | null }[] }[];
-  return (result?.messages ?? []).map((m) => m.ruleId ?? 'parse-error');
+  if (!result) throw new Error('ESLint не вернул результат: файл попал под ignores?');
+  return result.messages.map((m) => m.ruleId ?? 'parse-error');
 }
 
 describe('границы слоёв FSD', () => {
@@ -1313,6 +1315,12 @@ describe('границы слоёв FSD', () => {
     );
   });
 
+  it('внутрь среза относительным путём тоже нельзя', async () => {
+    expect(await rules('src/app/(tabs)/index.tsx', "import '../../pages/budget/ui/BudgetPage';\n")).toContain(
+      'no-restricted-imports',
+    );
+  });
+
   it('допустимые импорты проходят: app → pages, pages → widgets, widgets → shared', async () => {
     expect(
       await rules('src/app/(tabs)/index.tsx', "export { BudgetPage as default } from '@/pages/budget';\n"),
@@ -1330,7 +1338,7 @@ describe('границы слоёв FSD', () => {
 - [ ] **Step 5: Запустить — должен упасть**
 
 Run: `npx jest src/architecture`
-Expected: FAIL — 5 из 6 тестов (в конфиге ещё нет правил, нарушения не находятся: `expected [] to contain 'import/no-restricted-paths'`); тест допустимых импортов проходит.
+Expected: FAIL — 6 из 7 тестов (в конфиге ещё нет правил, нарушения не находятся: `expected [] to contain 'import/no-restricted-paths'`); тест допустимых импортов проходит.
 
 - [ ] **Step 6: Правила в ESLint** — заменить `eslint.config.js` целиком. Срезы слоёв считаются по содержимому папок `src/<слой>`, поэтому новые срезы подхватываются сами:
 
@@ -1396,7 +1404,7 @@ module.exports = defineConfig([
         {
           patterns: [
             {
-              group: SLICED_LAYERS.map((layer) => `@/${layer}/*/*`),
+              group: SLICED_LAYERS.flatMap((layer) => [`@/${layer}/*/*`, `**/${layer}/*/*`]),
               message: 'FSD: импортируйте срез через его публичный API (index.ts), а не вглубь.',
             },
           ],
@@ -1413,7 +1421,7 @@ module.exports = defineConfig([
 - [ ] **Step 7: Запустить — должен пройти**
 
 Run: `npx jest src/architecture`
-Expected: PASS — 6 тестов (около 8 секунд: на каждый случай запускается ESLint).
+Expected: PASS — 7 тестов (около 9 секунд: на каждый случай запускается ESLint).
 
 - [ ] **Step 8: Описать правила для будущих сессий** — добавить в конец `AGENTS.md`:
 
@@ -1437,7 +1445,7 @@ npm run lint
 npx expo export --clear --platform android --output-dir dist
 ```
 
-Expected: `Tests: 50 passed` (44 + 6); typecheck и lint без ошибок; `› android bundles (1):`.
+Expected: `Tests: 51 passed` (44 + 7); typecheck и lint без ошибок; `› android bundles (1):`.
 
 ```bash
 git add -A
@@ -2853,7 +2861,7 @@ npm run lint
 npx expo export --platform android --output-dir dist
 ```
 
-Expected: `Tests: 185 passed` (44 + 6 + 47 + 38 + 35 + 11 + 4); typecheck и lint без ошибок; бандл собирается. После правки `babel.config.js` или миграций Metro надо перезапускать с очисткой кэша: `npx expo start -c`.
+Expected: `Tests: 186 passed` (44 + 7 + 47 + 38 + 35 + 11 + 4); typecheck и lint без ошибок; бандл собирается. После правки `babel.config.js` или миграций Metro надо перезапускать с очисткой кэша: `npx expo start -c`.
 
 - [ ] **Step 11: Коммит**
 
@@ -3316,7 +3324,7 @@ export { getAccountBalances } from './model/balances';
 Run: `npx jest src/entities`
 Expected: PASS — 14 тестов (settings 4, transactions 8, balances 2).
 
-- [ ] **Step 9: Проверки и коммит** (`npm test` — всего 199 тестов, `npm run lint` проверяет и границы слоёв)
+- [ ] **Step 9: Проверки и коммит** (`npm test` — всего 200 тестов, `npm run lint` проверяет и границы слоёв)
 
 ```bash
 npm test && npm run typecheck && npm run lint
@@ -4248,7 +4256,7 @@ npm run lint
 npx expo export --platform android --output-dir dist
 ```
 
-Expected: `Test Suites: 12 passed`, `Tests: 219 passed`; typecheck и lint без ошибок (lint заодно проверяет границы слоёв и циклы); `› android bundles (1):`. Если `expo export` жалуется на путь из чужой папки, добавить `--clear`.
+Expected: `Test Suites: 12 passed`, `Tests: 220 passed`; typecheck и lint без ошибок (lint заодно проверяет границы слоёв и циклы); `› android bundles (1):`. Если `expo export` жалуется на путь из чужой папки, добавить `--clear`.
 
 - [ ] **Step 6: Проверка на телефоне**
 
