@@ -87,14 +87,13 @@ src/
   app/            # слой app: только маршруты Expo Router, тонкие реэкспорты страниц
     (tabs)/index.tsx history.tsx reports.tsx more.tsx
     amount-sheet.tsx  inbox.tsx  category/[id].tsx  account/[id].tsx  import/...   # по фазам
-  application/    # запуск приложения: миграции, внешние ключи, сид, сплэш (DatabaseGate)
   pages/          # экраны: budget, history, reports, more, ...
   widgets/        # bottom-nav, budget-mosaic, coin-tray, budget-header, ...
   features/       # coin-drag, amount-input, carry-over, bank-notifications, csv-import, backup, recurring
   entities/       # account, category, transaction, budget, settings, pending, ...  (ui/ model/ index.ts)
   shared/         # сегмент / модуль-папка / index.ts + тесты рядом
     lib/          # money, period, calc, carry, id, mosaic, ...
-    db/           # schema, types, client, seed (+demo), testing, useDataVersion
+    db/           # schema, types, client, seed (+demo), testing, useDataVersion, DatabaseGate (миграции → внешние ключи → сид → сплэш)
     theme/        # tokens, fonts, useTokens
     ui/           # AppText, Screen, PlaceholderScreen, Coin, Tile, Keypad, ...
 drizzle/          # миграции drizzle-kit

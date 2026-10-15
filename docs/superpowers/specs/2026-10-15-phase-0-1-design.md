@@ -24,7 +24,7 @@ Dev-сборка ставится на Android-телефон. Приложен�
 
 ### Архитектура: Feature-Sliced Design
 Требование владельца проекта: нижележащие слои не импортируют вышележащие, циклических зависимостей нет.
-- Слои сверху вниз: `app` (`src/app`, маршруты Expo Router) → `application` (`src/application`: запуск приложения — миграции и сид; это FSD-слой «app», переименованный, потому что `src/app` занят роутером) → `pages` → `widgets` → `features` → `entities` → `shared`.
+- Слои сверху вниз: `app` (`src/app`: маршруты Expo Router и корневой layout) → `pages` → `widgets` → `features` → `entities` → `shared`.
 - Срез — папка со сегментами (`ui/`, `model/`) и публичным API `index.ts`. Срезы одного слоя друг друга не импортируют; срез другого слоя импортируется только через `index.ts`; в `shared` сегменты `lib`, `theme`, `ui`, `db`.
 - Маршруты в `src/app/(tabs)` — тонкие реэкспорты страниц: `export { BudgetPage as default } from '@/pages/budget'`.
 - Схема БД, клиент, сид и тестовые хелперы лежат в `shared/db`: таблицы связаны внешними ключами и нужны сразу нескольким срезам `entities`. Срез `budget` получает настройки параметром (`BudgetSettings`), а не импортирует срез `settings`; объединяет срезы вышестоящий виджет `budget-summary`.

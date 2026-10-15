@@ -63,9 +63,6 @@ src/app/                                           # слой app — тольк
   _layout.tsx                                      # шрифты, провайдеры (2); DatabaseGate (12)
   (tabs)/_layout.tsx, index.tsx history.tsx reports.tsx more.tsx   # Tabs + реэкспорт страниц (3, 4)
 
-src/application/                                   # запуск приложения (12)
-  DatabaseGate.tsx  index.ts                       # миграции → внешние ключи → сид → сплэш
-
 src/pages/{budget,history,reports,more}/           # экраны (4); budget и more наполняются в 12
   index.ts  ui/<Имя>Page.tsx
 
@@ -83,7 +80,7 @@ src/shared/                                        # сегмент / модул
   lib/    calc/ carry/ id/ money/ period/                            # (5–8, 9)
   theme/  fonts/ tokens/ useTokens/                                  # (2)
   ui/     AppText/ PlaceholderScreen/ Screen/                        # (2, 3)
-  db/     schema/ types/ client/ seed/ (seed.ts demo.ts) testing/ (test-db.ts test-fixtures.ts) useDataVersion/   # (9–12, 13)
+  db/     schema/ types/ client/ seed/ (seed.ts demo.ts) testing/ (test-db.ts test-fixtures.ts) useDataVersion/ DatabaseGate/   # (9–13; DatabaseGate — из слоя application, упразднённого после задачи 13)
 ```
 
 Границы: `shared/lib` ничего не знает о базе и React; `shared/db` знает схему и Drizzle, но не предметные срезы; `entities/*` — запросы поверх `Db`, каждый срез независим (настройки в сводку приходят параметром); `widgets/budget-summary` склеивает `settings` и `budget`; `application` запускает базу и сид. Тесты запросов используют `createTestDb()` (better-sqlite3), приложение — `db` из `@/shared/db/client` (expo-sqlite).
