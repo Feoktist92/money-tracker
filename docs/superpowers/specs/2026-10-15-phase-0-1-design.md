@@ -22,6 +22,15 @@ Dev-сборка ставится на Android-телефон. Приложен�
 - Иконки — `lucide-react-native`.
 - Тесты — Jest 29 + `jest-expo`. Запросы к базе проверяются на настоящей SQLite в памяти через `better-sqlite3` с теми же миграциями, что в приложении.
 
+### Архитектура: Feature-Sliced Design
+Требование владельца проекта: нижележащие слои не импортируют вышележащие, циклических зависимостей нет.
+- Слои сверху вниз: `app` (`src/app`, маршруты Expo Router) → `application` (`src/application`: запуск приложения — миграции и сид; это FSD-слой «app», переименованный, потому что `src/app` занят роутером) → `pages` → `widgets` → `features` → `entities` → `shared`.
+- Срез — папка со сегментами (`ui/`, `model/`) и публичным API `index.ts`. Срезы одного слоя друг друга не импортируют; срез другого слоя импортируется только через `index.ts`; в `shared` сегменты `lib`, `theme`, `ui`, `db`.
+- Маршруты в `src/app/(tabs)` — тонкие реэкспорты страниц: `export { BudgetPage as default } from '@/pages/budget'`.
+- Схема БД, клиент, сид и тестовые хелперы лежат в `shared/db`: таблицы связаны внешними ключами и нужны сразу нескольким срезам `entities`. Срез `budget` получает настройки параметром (`BudgetSettings`), а не импортирует срез `settings`; объединяет срезы вышестоящий виджет `budget-summary`.
+- Проверка — в `npm run lint`: `import/no-restricted-paths` (слои и соседние срезы, ловит и относительные пути), `no-restricted-imports` (только публичный API среза), `import/no-cycle`. Конфиг сам обходит папки `src/<слой>`, новые срезы подхватываются без правки. Что правила действительно срабатывают, проверяет `src/architecture.test.ts`.
+- Правила продублированы в `AGENTS.md` для следующих сессий.
+
 ### Деньги
 - Только целые копейки (`Kopecks = number`, `Number.isSafeInteger`). Округление и деление — только в `src/shared/lib/money.ts`.
 - Округление — половина от нуля. Шум float гасится через `toPrecision(15)`, поэтому `1.005 ₽` → `101` коп.
@@ -76,15 +85,16 @@ Dev-сборка ставится на Android-телефон. Приложен�
 - Токены — `src/shared/theme/tokens.ts` (значения DESIGN.md) и те же значения в `global.css`. Совпадение проверяет тест.
 - Свои роли — переменные `--color-*` (ground, nav, tile, fill, key, divider, ink, ink-secondary, tonal, on-tonal, carry, near-*, over-*). `surface`, `accent` и `on-accent` переопределяются через переменные HeroUI (`--surface`, `--accent`, `--accent-foreground`). У HeroUI уже есть свои `--color-surface`/`--color-accent`, и повторное объявление дало бы конфликт.
 - Нижняя навигация по макету C-main: 80 dp плюс системный отступ, фон `nav`, иконки lucide `LayoutPanelLeft`, `List`, `ChartNoAxesColumn`, `Ellipsis`. Активный пункт — пилюля 64×32 цвета `tonal`, иконка `accent`, подпись 12 sp 600. Неактивные — `ink-secondary`, 500.
-- Временная сводка на «Бюджете» — список строк с фоном по состоянию (`tile` / `near.tile` / `over.tile`), радиус 20. Это не мозаика: мозаика — фаза 2.
+- Временная сводка на «Бюджете» (виджет `budget-summary`, страница `pages/budget`) — список строк с фоном по состоянию (`tile` / `near.tile` / `over.tile`), радиус 20. Это не мозаика: мозаика — фаза 2.
 
 ## 3. Проверено прототипом
 
-Весь код плана прогнан в отдельной копии проекта: 213 тестов, `tsc` без ошибок, `expo lint` без замечаний, `expo export --platform android` собирает бандл. Отдельно проверено промежуточное состояние после задачи 3. По пути выяснилось:
+Весь код плана прогнан в отдельной копии проекта: 219 тестов, `tsc` без ошибок, `expo lint` без замечаний, `expo export --platform android` собирает бандл. Отдельно проверено промежуточное состояние после задачи 3. По пути выяснилось:
 - Jest: пресет `jest-expo`. С `jest-expo/android` без `babel.config.js` Jest падает на flow-синтаксисе RN. Алиас `@/` jest-expo берёт из `tsconfig.json` сам.
 - `lucide-react-native` в Jest берёт `.mjs`-сборку, которую трансформер не обрабатывает. Нужен `moduleNameMapper` на `dist/cjs`.
 - `babel.config.js` (плагин `inline-import` для `.sql`-миграций) требует `babel-preset-expo` в devDependencies: в SDK 57 он лежит внутри `expo/node_modules`.
 - TypeScript 6 по умолчанию не подключает `@types/*`: в `tsconfig.json` нужен `"types": ["jest", "node"]`. Импорт `global.css` требует `/// <reference types="expo/types" />`, потому что `expo-env.d.ts` появляется только после `expo start` и лежит в .gitignore.
+- `no-cycle` в ESLint падает на несуществующем файле, поэтому тест границ слоёв подставляет код через stdin вместо содержимого существующего файла; ESLint запускается отдельным процессом, потому что конфиг грузится через dynamic import, а Jest без флагов его не поддерживает.
 - Проп `role` занят accessibility-пропом `Text`, поэтому роль типографики в `AppText` называется `variant`.
 - Prettier приводит hex в CSS к нижнему регистру, поэтому тест синхронизации токенов сравнивает без учёта регистра.
 - `npx expo install <pkg> --dev` ставит в devDependencies, а `npx expo install <pkg>@<версия>` фиксирует точную версию.

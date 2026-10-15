@@ -4,19 +4,22 @@
 
 **Goal:** dev-сборка ставится на Android-телефон. Приложение открывается с 4 вкладками в теме «Мозаика», при первом запуске создаёт SQLite-базу с сидом, а вкладка «Бюджет» показывает временную сводку остатков по категориям. Сводку считают настоящие функции денег, периода и переноса. Демо-данные воспроизводят цифры макета C («Осталось 22 390 ₽»).
 
-**Architecture:** Expo SDK 57 + Expo Router (`src/app`). Данные — SQLite через Drizzle. Все запросы — функции, принимающие `db: Db` (общий тип для expo-sqlite и better-sqlite3), поэтому в Jest они проверяются на настоящей SQLite в памяти с теми же миграциями. Деньги, периоды, калькулятор и перенос — чистые функции в `src/shared/lib` с табличными тестами. UI фаз 0–1 — тема из токенов, своя нижняя навигация и временная сводка вместо мозаики.
+**Architecture:** Expo SDK 57 + Expo Router (`src/app`). Структура — Feature-Sliced Design: слои `app → application → pages → widgets → features → entities → shared`, нижние слои не импортируют верхние, срезы одного слоя друг друга не импортируют, циклов нет; границы проверяет ESLint. Данные — SQLite через Drizzle; схема и подключение лежат в `shared/db`. Все запросы — функции, принимающие `db: Db` (общий тип для expo-sqlite и better-sqlite3), поэтому в Jest они проверяются на настоящей SQLite в памяти с теми же миграциями. Деньги, периоды, калькулятор и перенос — чистые функции в `src/shared/lib` с табличными тестами.
 
-**Tech Stack:** Expo 57.0.x, React Native 0.86, React 19.2, TypeScript 6.0 (strict), Expo Router 57 (`expo-router/js-tabs`), HeroUI Native 1.0.10 + Uniwind 1.12 (Tailwind 4.3), expo-sqlite 57 + drizzle-orm 0.45.4 / drizzle-kit 0.31.11, Golos Text, lucide-react-native, Jest 29 + jest-expo 57, better-sqlite3 13 (только тесты).
+**Tech Stack:** Expo 57.0.x, React Native 0.86, React 19.2, TypeScript 6.0 (strict), Expo Router 57 (`expo-router/js-tabs`), HeroUI Native 1.0.10 + Uniwind 1.12 (Tailwind 4.3), expo-sqlite 57 + drizzle-orm 0.45.4 / drizzle-kit 0.31.11, Golos Text, lucide-react-native, Jest 29 + jest-expo 57, better-sqlite3 13 (только тесты), eslint-plugin-import (границы слоёв).
 
 **Spec:** `docs/superpowers/specs/2026-10-15-phase-0-1-design.md`. Это сводка решений из `PLAN.md` (разделы 0–4, 5.1–5.2, 7), `DESIGN.md`, `PRODUCT.md` и макета https://claude.ai/artifact/78w4GnYmarSo9TTppdfLkp (артборды C-main, C-carry).
 
-**Проверено:** весь код этого плана прогнан в копии проекта: 213 тестов, `tsc` без ошибок, `expo lint` без замечаний, `npx expo export --platform android` собирает бандл. Состояния после задач 1 и 3 проверены отдельно. Если команда ведёт себя не так, как написано в шаге, сначала сверьте версии пакетов из `package.json`, а не переписывайте код наугад.
+**Ход выполнения:** задачи 1–3 выполнены (коммиты `fe689cf`, `dadffd6`, `c78d1e3`). После них пользователь потребовал структуру по FSD — добавлена задача 4 (перенос в слои и проверка границ), остальные задачи сдвинуты на одну и написаны по FSD.
+
+**Проверено:** код задач 4–12 прогнан в копии проекта: 219 тестов, `tsc` без ошибок, `expo lint` без замечаний (включая правила границ слоёв), `npx expo export --platform android` собирает бандл. Задача 4 отдельно проверена поверх реального состояния репозитория после задачи 3 (50 тестов). Если команда ведёт себя не так, как написано в шаге, сначала сверьте версии пакетов из `package.json`, а не переписывайте код наугад.
 
 ## Global Constraints
 
 - Платформа только Android; dev build через `expo-dev-client`, не Expo Go.
 - Пакеты ставить только `npx expo install <pkg>` (dev-зависимости — `npx expo install <pkg> --dev`). Drizzle зафиксирован: `drizzle-orm@0.45.4`, `drizzle-kit@0.31.11`.
 - TypeScript `strict: true`, `noUncheckedIndexedAccess: true`, `types: ["jest", "node"]` (TS 6 не подключает `@types/*` сам).
+- **FSD:** слои `app → application → pages → widgets → features → entities → shared`; импорт только вниз. Срезы одного слоя друг друга не импортируют (в том числе в тестах). Срез снаружи — только через `index.ts`. Циклов нет. `src/app` — только маршруты (тонкие реэкспорты страниц).
 - Деньги — только целые копейки (`Kopecks = number`, `Number.isSafeInteger`). Округление и деление — только в `src/shared/lib/money.ts`.
 - Формат сумм — `Intl.NumberFormat('ru-RU')`, разделитель групп — U+00A0, минус — U+2212, валюта — `U+00A0₽`.
 - Все id — UUID (`newId()` из `src/shared/lib/id.ts`); у всех таблиц `created_at`, `updated_at` (мс epoch).
@@ -27,49 +30,72 @@
 - Цели нажатия ≥ 48 dp; нижняя навигация 80 dp + системный отступ, индикатор 64×32.
 - Тексты интерфейса — на русском. Не-маршрутный код — вне `src/app/`.
 - Коммиты — Conventional Commits с описанием на русском, без строк `Co-Authored-By`.
-- Перед каждым коммитом: `npm test`, `npm run typecheck`, `npm run lint` — без ошибок.
+- Перед каждым коммитом: `npm test`, `npm run typecheck`, `npm run lint` — без ошибок (в задачах 1–3 `npm test` ещё не применим).
 
 ## Review Focus
 
-1. **Начало месяца не с 1-го.** Трата 5 октября при `monthStartDay = 10` относится к сентябрьскому периоду и в сводке, и в переносе. Период в SQL (`strftime`) обязан совпадать с `periodOf()` в JS. Тесты — задача 5 (`periodOf`) и задача 10 («начало месяца 10-го…», «перенос при начале месяца 10-го…»).
-2. **Повторный запуск и повторное демо.** Сид не дублирует счета и категории и не воскрешает удалённое пользователем. Повторная загрузка демо даёт ту же картину. Тесты — задача 8 (`seedDefaults` дважды, после удаления) и задача 10 («повторная загрузка демо…»).
-3. **Удалённые операции.** `deleted_at` исключает операцию и из балансов, и из трат. Тесты — задача 9 (балансы) и задача 10 («удалённая трата не входит в spent»).
-4. **Мусор в калькуляторе.** Висящий или двойной оператор, лишняя запятая, деление на ноль, переполнение — понятная ошибка вместо падения или `NaN`. Тесты — задача 6 (`'100−'`, `'100++'`, `'1,2,3'`, `'5÷0'`, `'999999999999×999999999999'`).
-5. **Битые настройки в базе.** Кривой JSON, `monthStartDay = 29`, чужие ключи вроде `toString` не роняют приложение, а заменяются значениями по умолчанию. Тест — задача 9 («битый JSON и чужие ключи…»).
+1. **Границы слоёв.** Нижний слой не импортирует верхний ни по алиасу, ни относительным путём; срезы одного слоя не знают друг о друге; снаружи срез виден только через `index.ts`; циклов нет. Тесты — задача 4 (`src/architecture.test.ts`), дальше следит `npm run lint`.
+2. **Начало месяца не с 1-го.** Трата 5 октября при `monthStartDay = 10` относится к сентябрьскому периоду и в сводке, и в переносе. Период в SQL (`strftime`) обязан совпадать с `periodOf()` в JS. Тесты — задача 6 (`periodOf`) и задача 11 («начало месяца 10-го…», «перенос при начале месяца 10-го…»).
+3. **Повторный запуск и повторное демо.** Сид не дублирует счета и категории и не воскрешает удалённое пользователем. Повторная загрузка демо даёт ту же картину. Тесты — задача 9 (`seedDefaults` дважды, после удаления) и задача 11 («повторная загрузка демо…»).
+4. **Удалённые операции.** `deleted_at` исключает операцию и из балансов, и из трат. Тесты — задача 10 (балансы) и задача 11 («удалённая трата не входит в spent»).
+5. **Мусор в калькуляторе.** Висящий или двойной оператор, лишняя запятая, деление на ноль, переполнение — понятная ошибка вместо падения или `NaN`. Тесты — задача 7 (`'100−'`, `'100++'`, `'1,2,3'`, `'5÷0'`, `'999999999999×999999999999'`).
+6. **Битые настройки в базе.** Кривой JSON, `monthStartDay = 29`, чужие ключи вроде `toString` не роняют приложение, а заменяются значениями по умолчанию. Тест — задача 10 («битый JSON и чужие ключи…»).
 
 ---
 
 ## File Structure
 
+Итоговая структура после задачи 12. Пометка в скобках — в какой задаче файл появляется.
+
 ```
-app.json, package.json, tsconfig.json             # правятся в задаче 1
-eslint.config.js, .prettierrc, .prettierignore     # задача 1
-global.css, metro.config.js                        # тема Uniwind/HeroUI (задача 2; metro + .sql — задача 8)
-jest.config.js, jest.setup.ts                      # задача 2
-babel.config.js, drizzle.config.ts                 # задача 8
-drizzle/                                           # миграции, генерирует drizzle-kit (задача 8)
-src/expo-types.d.ts                                # типы Expo для чистого tsc (задача 1)
-src/uniwind-types.d.ts                             # генерирует Metro (Uniwind), коммитится
-src/app/_layout.tsx                                # шрифты, провайдеры, DatabaseGate
-src/app/(tabs)/_layout.tsx                         # Tabs из expo-router/js-tabs + BottomNav
-src/app/(tabs)/index.tsx history.tsx reports.tsx more.tsx
-src/shared/theme/tokens.ts fonts.ts useTokens.ts   # токены, шрифты, токены текущей темы
-src/shared/ui/AppText.tsx Screen.tsx PlaceholderScreen.tsx BottomNav.tsx
-src/shared/lib/money.ts period.ts calc.ts carry.ts id.ts   # + *.test.ts рядом
-src/db/schema.ts types.ts client.ts test-db.ts seed.ts demo.ts DatabaseGate.tsx useDataVersion.ts
-src/entities/settings/settings.ts                  # настройки из таблицы settings
-src/entities/transaction/transactions.ts           # запись и мягкое удаление операций
-src/entities/account/balances.ts                   # балансы счетов
-src/entities/budget/overview.ts useBudgetOverview.ts   # сводка периода + хук
-src/entities/test-fixtures.ts                      # хелпер id сида для тестов
-src/features/budget-summary/BudgetSummary.tsx      # временная сводка (заменит мозаика в фазе 2)
+app.json, package.json, tsconfig.json              # задача 1
+eslint.config.js (границы FSD — задача 4), .prettierrc, .prettierignore
+global.css, metro.config.js                        # тема Uniwind/HeroUI (2); metro + .sql (9)
+jest.config.js, jest.setup.ts                      # 2
+babel.config.js, drizzle.config.ts                 # 9
+drizzle/                                           # миграции, генерирует drizzle-kit (9)
+scripts/adb-connect.sh                             # подключение телефона по adb (уже в репозитории)
+src/expo-types.d.ts, src/uniwind-types.d.ts        # типы Expo для чистого tsc (1); генерирует Metro (2)
+src/architecture.test.ts                           # тесты правил границ слоёв (4)
+
+src/app/                                           # слой app — только маршруты
+  _layout.tsx                                      # шрифты, провайдеры (2); + DatabaseGate (12)
+  (tabs)/_layout.tsx                               # Tabs из expo-router/js-tabs + BottomNav (3, 4)
+  (tabs)/index.tsx history.tsx reports.tsx more.tsx   # реэкспорт страниц (4)
+
+src/application/                                   # запуск приложения
+  DatabaseGate.tsx index.ts                        # миграции + сид до рендера (12)
+
+src/pages/{budget,history,reports,more}/           # экраны (4); budget и more наполняются в 12
+  index.ts  ui/<Имя>Page.tsx
+
+src/widgets/
+  bottom-nav/    index.ts  ui/BottomNav.tsx BottomNav.test.ts        # (3 → перенос в 4)
+  budget-summary/ index.ts  model/useBudgetOverview.ts  ui/BudgetSummary.tsx   # (12)
+
+src/entities/                                      # срезы не импортируют друг друга
+  settings/     index.ts  model/settings.ts (+test)                  # (10)
+  transaction/  index.ts  model/transactions.ts (+test)              # (10)
+  account/      index.ts  model/balances.ts (+test, +demo.test)      # (10, 11)
+  budget/       index.ts  model/overview.ts (+test)                  # (11)
+
+src/shared/
+  lib/    money.ts period.ts calc.ts carry.ts id.ts  (+ *.test.ts)   # (5–8, 9)
+  theme/  tokens.ts fonts.ts useTokens.ts (+tokens.test.ts)          # (2)
+  ui/     AppText.tsx Screen.tsx PlaceholderScreen.tsx               # (2, 3)
+  db/     schema.ts types.ts client.ts test-db.ts seed.ts (+test)    # (9)
+          test-fixtures.ts                                           # (10)
+          demo.ts                                                    # (11)
+          useDataVersion.ts                                          # (12)
 ```
 
-Границы: `src/shared/lib` ничего не знает о базе и React; `src/db` знает схему и Drizzle, но не сущности; `src/entities` — запросы и хуки поверх `Db`; `src/features` и `src/app` — UI. Тесты запросов используют `createTestDb()` (better-sqlite3), приложение — `db` из `src/db/client.ts` (expo-sqlite).
+Границы: `shared/lib` ничего не знает о базе и React; `shared/db` знает схему и Drizzle, но не предметные срезы; `entities/*` — запросы поверх `Db`, каждый срез независим (настройки в сводку приходят параметром); `widgets/budget-summary` склеивает `settings` и `budget`; `application` запускает базу и сид. Тесты запросов используют `createTestDb()` (better-sqlite3), приложение — `db` из `src/shared/db/client.ts` (expo-sqlite).
 
 ---
 
 ### Task 1: Каркас: базовый коммит, app.json, TypeScript, ESLint + Prettier, 4 вкладки-заглушки
+
+**Статус: выполнена** (коммит `fe689cf`). Код ниже — ровно то, что закоммичено; позже его переносит задача 4.
 
 Сейчас в корне уже лежат перенесённые из шаблона `create-expo-app` (SDK 57) `package.json`, `package-lock.json`, `app.json`, `tsconfig.json`, `assets/`, `.vscode/`, `.gitignore`, `AGENTS.md` и документы, но нет `src/` и ни одного коммита. Часть зависимостей (HeroUI Native и его peer-зависимости, expo-sqlite, expo-crypto, jest-expo) уже установлена.
 
@@ -334,6 +360,8 @@ git commit -m "chore: каркас Expo Router с 4 вкладками, TypeScri
 
 ### Task 2: Тема: токены, Uniwind + HeroUI Native, Golos Text, Jest
 
+**Статус: выполнена** (коммит `dadffd6`). Код ниже — ровно то, что закоммичено; позже его переносит задача 4.
+
 **Files:**
 - Create: `src/shared/theme/tokens.ts`, `src/shared/theme/tokens.test.ts`, `src/shared/theme/fonts.ts`, `src/shared/theme/useTokens.ts`, `src/shared/ui/AppText.tsx`
 - Create: `global.css`, `metro.config.js`, `jest.config.js`, `jest.setup.ts`
@@ -371,7 +399,7 @@ module.exports = {
 };
 ```
 
-`jest.setup.ts` (`expo-crypto` — нативный модуль; понадобится с задачи 8):
+`jest.setup.ts` (`expo-crypto` — нативный модуль; понадобится с задачи 9):
 
 ```ts
 // expo-crypto — нативный модуль; в Node берём randomUUID из node:crypto.
@@ -782,6 +810,8 @@ git commit -m "feat: тема «Мозаика» — токены, Uniwind и He
 
 ### Task 3: Нижняя навигация, экраны-заглушки, dev build на телефоне
 
+**Статус: выполнена** (коммит `c78d1e3`). Код ниже — ровно то, что закоммичено; позже его переносит задача 4.
+
 **Files:**
 - Create: `src/shared/ui/Screen.tsx`, `src/shared/ui/PlaceholderScreen.tsx`, `src/shared/ui/BottomNav.tsx`, `src/shared/ui/BottomNav.test.ts`
 - Modify: `src/app/(tabs)/_layout.tsx`, `src/app/(tabs)/index.tsx`, `src/app/(tabs)/history.tsx`, `src/app/(tabs)/reports.tsx`, `src/app/(tabs)/more.tsx`
@@ -1065,7 +1095,358 @@ git commit -m "feat: нижняя навигация Material 3 и экраны-
 
 ---
 
-### Task 4: `money.ts` — копейки, округление, разбор и формат
+### Task 4: Структура Feature-Sliced Design и проверка границ слоёв
+
+Пользователь потребовал строить структуру по FSD: нижележащие слои не импортируют вышележащие, циклических зависимостей нет. Эта задача переносит уже сделанное (задачи 1–3) в слои и включает проверку границ в `npm run lint`, а следующие задачи сразу пишутся по этой схеме.
+
+**Слои** (импорт разрешён только вниз по списку):
+
+| Слой | Папка | Что внутри |
+|---|---|---|
+| app | `src/app` | маршруты Expo Router, тонкие реэкспорты страниц; провайдеры корня |
+| application | `src/application` | запуск приложения: миграции, сид (это FSD-слой «app», переименованный: `src/app` занят роутером) |
+| pages | `src/pages/<срез>` | экраны целиком |
+| widgets | `src/widgets/<срез>` | самостоятельные блоки интерфейса |
+| features | `src/features/<срез>` | пользовательские действия (появятся в фазе 2) |
+| entities | `src/entities/<срез>` | бизнес-сущности и их запросы |
+| shared | `src/shared` | ничего не знает о предметной области: `lib`, `theme`, `ui`, `db` |
+
+Срез — папка со сегментами (`ui/`, `model/`) и публичным API `index.ts`. Правила, которые проверяет ESLint (`import/no-restricted-paths`, `import/no-cycle`, `no-restricted-imports`):
+1. слой не импортирует вышележащие слои (в том числе относительным путём `../..`);
+2. срез не импортирует соседний срез своего слоя (`pages/a` → `pages/b`, `entities/a` → `entities/b`);
+3. срез другого слоя импортируется только через `index.ts` (`@/pages/budget`, но не `@/pages/budget/ui/BudgetPage`);
+4. циклов нет.
+
+**Files:**
+- Move: `src/shared/ui/BottomNav.tsx` → `src/widgets/bottom-nav/ui/BottomNav.tsx`; `src/shared/ui/BottomNav.test.ts` → `src/widgets/bottom-nav/ui/BottomNav.test.ts`
+- Create: `src/widgets/bottom-nav/index.ts`; `src/pages/{budget,history,reports,more}/index.ts` и `src/pages/*/ui/*Page.tsx`; `src/architecture.test.ts`
+- Modify: `src/app/(tabs)/_layout.tsx`, `src/app/(tabs)/{index,history,reports,more}.tsx`, `eslint.config.js`, `AGENTS.md`
+
+**Interfaces:**
+- Consumes: `NAV_ITEMS`, `BottomNav`, `AppText`, `PlaceholderScreen`, `useTokens` (задачи 2–3).
+- Produces: `@/widgets/bottom-nav` → `BottomNav`; `@/pages/budget` → `BudgetPage`, `@/pages/history` → `HistoryPage`, `@/pages/reports` → `ReportsPage`, `@/pages/more` → `MorePage`. Маршруты `src/app/(tabs)/*.tsx` — реэкспорт страницы как `default`. Задача 12 заменит содержимое `BudgetPage` и `MorePage`.
+
+- [ ] **Step 1: Перенести нижнюю навигацию в слой widgets**
+
+```bash
+mkdir -p src/widgets/bottom-nav/ui
+git mv src/shared/ui/BottomNav.tsx src/widgets/bottom-nav/ui/BottomNav.tsx
+git mv src/shared/ui/BottomNav.test.ts src/widgets/bottom-nav/ui/BottomNav.test.ts
+```
+
+В `src/widgets/bottom-nav/ui/BottomNav.tsx` вместо `import { AppText } from './AppText';` (теперь виджет лежит выше `shared`) — импорт по алиасу, рядом с остальными `@/shared/...`:
+
+```tsx
+import { layout } from '@/shared/theme/tokens';
+import { useTokens } from '@/shared/theme/useTokens';
+import { AppText } from '@/shared/ui/AppText';
+```
+
+В `src/widgets/bottom-nav/ui/BottomNav.test.ts` путь к маршрутам стал на уровень глубже: `path.join(__dirname, '../../../app/(tabs)')`.
+
+Публичный API — `src/widgets/bottom-nav/index.ts`:
+
+```ts
+export { BottomNav } from './ui/BottomNav';
+```
+
+- [ ] **Step 2: Страницы и тонкие маршруты**
+
+`src/pages/budget/index.ts`:
+
+```ts
+export { BudgetPage } from './ui/BudgetPage';
+```
+
+`src/pages/budget/ui/BudgetPage.tsx`:
+
+```tsx
+import { PlaceholderScreen } from '@/shared/ui/PlaceholderScreen';
+
+export function BudgetPage() {
+  return <PlaceholderScreen title="Бюджет" hint="Сводка по категориям появится, когда подключим базу." />;
+}
+```
+
+`src/pages/history/index.ts`:
+
+```ts
+export { HistoryPage } from './ui/HistoryPage';
+```
+
+`src/pages/history/ui/HistoryPage.tsx`:
+
+```tsx
+import { PlaceholderScreen } from '@/shared/ui/PlaceholderScreen';
+
+export function HistoryPage() {
+  return <PlaceholderScreen title="Операции" hint="История операций появится в фазе 3." />;
+}
+```
+
+`src/pages/reports/index.ts`:
+
+```ts
+export { ReportsPage } from './ui/ReportsPage';
+```
+
+`src/pages/reports/ui/ReportsPage.tsx`:
+
+```tsx
+import { PlaceholderScreen } from '@/shared/ui/PlaceholderScreen';
+
+export function ReportsPage() {
+  return <PlaceholderScreen title="Отчёты" hint="Отчёты появятся в фазе 5." />;
+}
+```
+
+`src/pages/more/index.ts`:
+
+```ts
+export { MorePage } from './ui/MorePage';
+```
+
+`src/pages/more/ui/MorePage.tsx`:
+
+```tsx
+import { PlaceholderScreen } from '@/shared/ui/PlaceholderScreen';
+
+export function MorePage() {
+  return <PlaceholderScreen title="Ещё" hint="Счета, категории и настройки появятся в следующих фазах." />;
+}
+```
+
+Маршруты — заменить целиком:
+
+`src/app/(tabs)/index.tsx`:
+
+```tsx
+export { BudgetPage as default } from '@/pages/budget';
+```
+
+`src/app/(tabs)/history.tsx`:
+
+```tsx
+export { HistoryPage as default } from '@/pages/history';
+```
+
+`src/app/(tabs)/reports.tsx`:
+
+```tsx
+export { ReportsPage as default } from '@/pages/reports';
+```
+
+`src/app/(tabs)/more.tsx`:
+
+```tsx
+export { MorePage as default } from '@/pages/more';
+```
+
+`src/app/(tabs)/_layout.tsx` — единственное изменение: `import { BottomNav } from '@/widgets/bottom-nav';` вместо `@/shared/ui/BottomNav`.
+
+- [ ] **Step 3: Убедиться, что после переноса всё по-прежнему работает**
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+```
+
+Expected: `Tests: 44 passed` (2 набора: токены и навигация); typecheck и lint без ошибок. Тест навигации теперь живёт в виджете и сверяет `NAV_ITEMS` с файлами маршрутов.
+
+- [ ] **Step 4: Написать падающий тест границ слоёв** — `src/architecture.test.ts`. Он запускает ESLint отдельным процессом (конфиг ESLint грузится через dynamic import, который Jest без флагов не поддерживает) и подставляет код через stdin вместо существующего файла (для несуществующего `import/no-cycle` падает):
+
+```ts
+/** @jest-environment node */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+
+/**
+ * Границы FSD проверяет ESLint (eslint.config.js). Этот тест гарантирует, что правила действительно срабатывают:
+ * иначе поломанный конфиг тихо пропустил бы любые нарушения. ESLint запускается отдельным процессом, потому что
+ * его конфиг грузится через dynamic import, который Jest без флагов не поддерживает. Проверяемый код подставляется
+ * через stdin вместо содержимого реального файла: для несуществующего файла import/no-cycle падает.
+ */
+const root = path.join(__dirname, '..');
+const eslintBin = path.join(root, 'node_modules/eslint/bin/eslint.js');
+
+jest.setTimeout(60_000);
+
+async function rules(file: string, code: string): Promise<string[]> {
+  const run = spawnSync(
+    process.execPath,
+    [eslintBin, '--stdin', '--stdin-filename', path.join(root, file), '--format', 'json'],
+    { cwd: root, input: code, encoding: 'utf8' },
+  );
+  const [result] = JSON.parse(run.stdout) as { messages: { ruleId: string | null }[] }[];
+  return (result?.messages ?? []).map((m) => m.ruleId ?? 'parse-error');
+}
+
+describe('границы слоёв FSD', () => {
+  it('нижний слой не импортирует верхний (shared → pages)', async () => {
+    expect(await rules('src/shared/ui/Screen.tsx', "import '@/pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('виджет не импортирует страницу (widgets → pages)', async () => {
+    expect(await rules('src/widgets/bottom-nav/index.ts', "import '@/pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('срез не импортирует соседний срез своего слоя (pages/history → pages/budget)', async () => {
+    expect(await rules('src/pages/history/index.ts', "import '@/pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('обход через относительный путь тоже ловится', async () => {
+    expect(await rules('src/shared/ui/Screen.tsx', "import '../../pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('внутрь среза другого слоя — только через index.ts', async () => {
+    expect(await rules('src/app/(tabs)/index.tsx', "import '@/pages/budget/ui/BudgetPage';\n")).toContain(
+      'no-restricted-imports',
+    );
+  });
+
+  it('допустимые импорты проходят: app → pages, pages → widgets, widgets → shared', async () => {
+    expect(
+      await rules('src/app/(tabs)/index.tsx', "export { BudgetPage as default } from '@/pages/budget';\n"),
+    ).toEqual([]);
+    expect(await rules('src/pages/history/index.ts', "export { BottomNav } from '@/widgets/bottom-nav';\n")).toEqual(
+      [],
+    );
+    expect(await rules('src/widgets/bottom-nav/index.ts', "export { layout } from '@/shared/theme/tokens';\n")).toEqual(
+      [],
+    );
+  });
+});
+```
+
+- [ ] **Step 5: Запустить — должен упасть**
+
+Run: `npx jest src/architecture`
+Expected: FAIL — 5 из 6 тестов (в конфиге ещё нет правил, нарушения не находятся: `expected [] to contain 'import/no-restricted-paths'`); тест допустимых импортов проходит.
+
+- [ ] **Step 6: Правила в ESLint** — заменить `eslint.config.js` целиком. Срезы слоёв считаются по содержимому папок `src/<слой>`, поэтому новые срезы подхватываются сами:
+
+```js
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { defineConfig } = require('eslint/config');
+const expoConfig = require('eslint-config-expo/flat');
+const eslintPluginPrettierRecommended = require('eslint-plugin-prettier/recommended');
+
+/**
+ * Feature-Sliced Design. Слои сверху вниз: слой импортирует только нижележащие.
+ *   app         — маршруты Expo Router (src/app); тонкие реэкспорты страниц
+ *   application — запуск приложения: провайдеры, миграции (это FSD-слой «app»; src/app занят роутером)
+ *   pages → widgets → features → entities → shared
+ * Срезы одного слоя (pages/*, widgets/*, features/*, entities/*) друг друга не импортируют.
+ * Срез открывает наружу только index.ts. Циклы запрещены.
+ */
+const LAYERS = ['app', 'application', 'pages', 'widgets', 'features', 'entities', 'shared'];
+const SLICED_LAYERS = ['pages', 'widgets', 'features', 'entities'];
+
+const slicesOf = (layer) => {
+  const dir = path.join(__dirname, 'src', layer);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+};
+
+const zones = [];
+LAYERS.forEach((layer, index) => {
+  for (const upper of LAYERS.slice(0, index)) {
+    zones.push({
+      target: `./src/${layer}`,
+      from: `./src/${upper}`,
+      message: `FSD: слой «${layer}» не может импортировать вышележащий слой «${upper}».`,
+    });
+  }
+});
+for (const layer of SLICED_LAYERS) {
+  for (const slice of slicesOf(layer)) {
+    zones.push({
+      target: `./src/${layer}/${slice}`,
+      from: `./src/${layer}`,
+      except: [`./${slice}`],
+      message: `FSD: срез «${layer}/${slice}» не может импортировать другие срезы слоя «${layer}».`,
+    });
+  }
+}
+
+module.exports = defineConfig([
+  expoConfig,
+  eslintPluginPrettierRecommended,
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'import/no-restricted-paths': ['error', { zones }],
+      'import/no-cycle': ['error', { maxDepth: Infinity }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: SLICED_LAYERS.map((layer) => `@/${layer}/*/*`),
+              message: 'FSD: импортируйте срез через его публичный API (index.ts), а не вглубь.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    ignores: ['dist/*', 'drizzle/*', 'src/uniwind-types.d.ts'],
+  },
+]);
+```
+
+- [ ] **Step 7: Запустить — должен пройти**
+
+Run: `npx jest src/architecture`
+Expected: PASS — 6 тестов (около 8 секунд: на каждый случай запускается ESLint).
+
+- [ ] **Step 8: Описать правила для будущих сессий** — добавить в конец `AGENTS.md`:
+
+```md
+
+## Architecture (Feature-Sliced Design)
+
+Слои сверху вниз: `app` (`src/app`, маршруты Expo Router) → `application` (`src/application`, запуск приложения) → `pages` → `widgets` → `features` → `entities` → `shared`. Слой импортирует только нижележащие. Срезы одного слоя друг друга не импортируют, срез снаружи открывает только `index.ts`, циклов нет. Нарушения ловит `npm run lint` (`eslint.config.js`, тест `src/architecture.test.ts`).
+
+- Маршруты в `src/app` — тонкие реэкспорты страниц из `src/pages`.
+- Всё, что общее для нескольких срезов одного слоя (схема БД, тестовые хелперы), живёт ниже — в `shared`; склеивает срезы вышестоящий слой (виджет, страница, `application`).
+- В срезе: `ui/` (компоненты), `model/` (хуки, запросы, логика), `index.ts` (публичный API).
+```
+
+- [ ] **Step 9: Финальные проверки и коммит**
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+npx expo export --clear --platform android --output-dir dist
+```
+
+Expected: `Tests: 50 passed` (44 + 6); typecheck и lint без ошибок; `› android bundles (1):`.
+
+```bash
+git add -A
+git commit -m "refactor: структура по FSD — widgets, pages и проверка границ слоёв в ESLint"
+```
+
+---
+
+### Task 5: `money.ts` — копейки, округление, разбор и формат
 
 **Files:**
 - Create: `src/shared/lib/money.ts`, `src/shared/lib/money.test.ts`
@@ -1316,7 +1697,7 @@ git commit -m "feat: денежные функции в копейках — о�
 
 ---
 
-### Task 5: `period.ts` — периоды с настраиваемым началом месяца
+### Task 6: `period.ts` — периоды с настраиваемым началом месяца
 
 **Files:**
 - Create: `src/shared/lib/period.ts`, `src/shared/lib/period.test.ts`
@@ -1640,13 +2021,13 @@ git commit -m "feat: периоды бюджета с настраиваемым
 
 ---
 
-### Task 6: `calc.ts` — безопасный калькулятор строки суммы
+### Task 7: `calc.ts` — безопасный калькулятор строки суммы
 
 **Files:**
 - Create: `src/shared/lib/calc.ts`, `src/shared/lib/calc.test.ts`
 
 **Interfaces:**
-- Consumes: `Kopecks`, `roundToKopecks` (задача 4).
+- Consumes: `Kopecks`, `roundToKopecks` (задача 5).
 - Produces:
 
 ```ts
@@ -1849,13 +2230,13 @@ git commit -m "feat: калькулятор суммы без eval — прио�
 
 ---
 
-### Task 7: `carry.ts` — перенос остатка категории
+### Task 8: `carry.ts` — перенос остатка категории
 
 **Files:**
 - Create: `src/shared/lib/carry.ts`, `src/shared/lib/carry.test.ts`
 
 **Interfaces:**
-- Consumes: `Kopecks` (задача 4); `PeriodKey`, `comparePeriods`, `periodsBetween` (задача 5).
+- Consumes: `Kopecks` (задача 5); `PeriodKey`, `comparePeriods`, `periodsBetween` (задача 6).
 - Produces:
 
 ```ts
@@ -2083,17 +2464,17 @@ git commit -m "feat: расчёт переноса остатка категор
 
 ---
 
-### Task 8: База: схема Drizzle, миграции, клиенты, сид по умолчанию
+### Task 9: База: схема Drizzle, миграции, клиенты, сид по умолчанию
 
 **Files:**
-- Create: `src/db/schema.ts`, `src/db/types.ts`, `src/db/test-db.ts`, `src/db/client.ts`, `src/db/seed.ts`, `src/db/seed.test.ts`, `src/shared/lib/id.ts`
+- Create: `src/shared/db/schema.ts`, `src/shared/db/types.ts`, `src/shared/db/test-db.ts`, `src/shared/db/client.ts`, `src/shared/db/seed.ts`, `src/shared/db/seed.test.ts`, `src/shared/lib/id.ts` — схема и база лежат в слое `shared`: таблицы связаны внешними ключами, их используют сразу несколько срезов `entities`.
 - Create: `drizzle.config.ts`, `babel.config.js`; generate: `drizzle/0000_init.sql`, `drizzle/meta/*`, `drizzle/migrations.js`
 - Modify: `metro.config.js`
 
 **Interfaces:**
 - Produces (`schema.ts`): таблицы `accounts, categories, transactions, tags, transactionTags, limitOverrides, settings` (колонки — PLAN §3; snake_case в SQL, camelCase в TS).
 - Produces (`types.ts`): `type Db = BaseSQLiteDatabase<'sync', unknown, typeof schema>`, `Account`, `Category`, `Transaction` (`$inferSelect`).
-- Produces (`test-db.ts`, только Jest): `createTestDb(): Db` — better-sqlite3 `:memory:`, `foreign_keys = ON`, миграции из `./drizzle`.
+- Produces (`test-db.ts`, только Jest): `createTestDb(): Db` — better-sqlite3 `:memory:`, `foreign_keys = ON`, миграции из корневой папки `drizzle/`.
 - Produces (`client.ts`, только приложение): `expoDb: SQLiteDatabase`, `expoDrizzle` (для `useMigrations`), `db: Db`.
 - Produces (`seed.ts`): `SEED_FLAG_KEY = 'seededAt'`, `DEFAULT_ACCOUNTS`, `DEFAULT_CATEGORIES`, `seedDefaults(db: Db): Promise<boolean>` (true — если сидировал сейчас).
 - Produces (`id.ts`): `newId(): string`.
@@ -2107,7 +2488,7 @@ npx expo install drizzle-kit@0.31.11 better-sqlite3 @types/better-sqlite3 babel-
 
 Expected: `drizzle-orm` ровно `0.45.4` в `dependencies`; остальное — в `devDependencies`. `babel-preset-expo` нужен явно: в SDK 57 он лежит внутри `expo/node_modules`, и без него `babel.config.js` не загрузится.
 
-- [ ] **Step 2: Схема** — `src/db/schema.ts`:
+- [ ] **Step 2: Схема** — `src/shared/db/schema.ts`:
 
 ```ts
 // Схема SQLite (PLAN §3) для фаз 1–4. recurring, rules и pending_ops добавятся миграциями в фазах 6–8.
@@ -2236,7 +2617,7 @@ import { defineConfig } from 'drizzle-kit';
 export default defineConfig({
   dialect: 'sqlite',
   driver: 'expo',
-  schema: './src/db/schema.ts',
+  schema: './src/shared/db/schema.ts',
   out: './drizzle',
 });
 ```
@@ -2249,7 +2630,7 @@ Expected: `7 tables`, `[✓] Your SQL migration file ➜ drizzle/0000_init.sql`;
 
 - [ ] **Step 4: Общий тип и тестовая база**
 
-`src/db/types.ts`:
+`src/shared/db/types.ts`:
 
 ```ts
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
@@ -2264,7 +2645,7 @@ export type Category = typeof schema.categories.$inferSelect;
 export type Transaction = typeof schema.transactions.$inferSelect;
 ```
 
-`src/db/test-db.ts`:
+`src/shared/db/test-db.ts`:
 
 ```ts
 import Database from 'better-sqlite3';
@@ -2280,7 +2661,7 @@ export function createTestDb(): Db {
   const sqlite = new Database(':memory:');
   sqlite.pragma('foreign_keys = ON');
   const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: path.join(__dirname, '../../drizzle') });
+  migrate(db, { migrationsFolder: path.join(__dirname, '../../../drizzle') });
   return db;
 }
 ```
@@ -2296,7 +2677,7 @@ export function newId(): string {
 }
 ```
 
-- [ ] **Step 5: Написать падающий тест сида** — `src/db/seed.test.ts`:
+- [ ] **Step 5: Написать падающий тест сида** — `src/shared/db/seed.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -2344,7 +2725,7 @@ describe('seedDefaults', () => {
 Run: `npx jest src/db`
 Expected: FAIL — `Cannot find module './seed'`.
 
-- [ ] **Step 7: Сид** — `src/db/seed.ts` (лимиты — в копейках; иконки — имена lucide):
+- [ ] **Step 7: Сид** — `src/shared/db/seed.ts` (лимиты — в копейках; иконки — имена lucide):
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -2412,7 +2793,7 @@ Expected: PASS — 4 теста (первый прогон дольше: better-
 
 - [ ] **Step 9: Клиент приложения и сборка миграций в бандл**
 
-`src/db/client.ts`:
+`src/shared/db/client.ts`:
 
 ```ts
 import { drizzle } from 'drizzle-orm/expo-sqlite';
@@ -2472,7 +2853,7 @@ npm run lint
 npx expo export --platform android --output-dir dist
 ```
 
-Expected: `Tests: 179 passed` (42 + 2 + 47 + 38 + 35 + 11 + 4); typecheck и lint без ошибок; бандл собирается. После правки `babel.config.js` или миграций Metro надо перезапускать с очисткой кэша: `npx expo start -c`.
+Expected: `Tests: 185 passed` (44 + 6 + 47 + 38 + 35 + 11 + 4); typecheck и lint без ошибок; бандл собирается. После правки `babel.config.js` или миграций Metro надо перезапускать с очисткой кэша: `npx expo start -c`.
 
 - [ ] **Step 11: Коммит**
 
@@ -2483,43 +2864,48 @@ git commit -m "feat: схема SQLite на Drizzle, миграции и сид 
 
 ---
 
-### Task 9: Запросы: настройки, операции, балансы счетов
+### Task 10: Запросы: настройки, операции, балансы счетов
 
 **Files:**
-- Create: `src/entities/settings/settings.ts`, `src/entities/settings/settings.test.ts`
-- Create: `src/entities/transaction/transactions.ts`, `src/entities/transaction/transactions.test.ts`
-- Create: `src/entities/account/balances.ts`, `src/entities/account/balances.test.ts`
-- Create: `src/entities/test-fixtures.ts`
+- Create: `src/entities/settings/model/settings.ts`, `src/entities/settings/model/settings.test.ts`, `src/entities/settings/index.ts`
+- Create: `src/entities/transaction/model/transactions.ts`, `src/entities/transaction/model/transactions.test.ts`, `src/entities/transaction/index.ts`
+- Create: `src/entities/account/model/balances.ts`, `src/entities/account/model/balances.test.ts`, `src/entities/account/index.ts`
+- Create: `src/shared/db/test-fixtures.ts` — хелперы только для тестов, лежат в `shared`, чтобы срезы `entities` не импортировали друг друга.
+
+Срезы `entities/*` не импортируют друг друга (FSD). Поэтому тесты `account` кладут операции прямо в таблицу через `insertTestTransaction`, а не через `addTransaction` из среза `transaction`. Снаружи срез открывает только `index.ts`.
 
 **Interfaces:**
-- Consumes: `Db`, `createTestDb`, `seedDefaults`, таблицы схемы (задача 8); `newId` (задача 8); `Kopecks` (задача 4); `DateKey`, `isDateKey` (задача 5); `NEAR_THRESHOLD` (задача 2).
+- Consumes: `Db`, `createTestDb`, `seedDefaults`, таблицы схемы (задача 9); `newId` (задача 9); `Kopecks` (задача 5); `DateKey`, `isDateKey` (задача 6); `NEAR_THRESHOLD` (задача 2).
 - Produces:
 
 ```ts
-// settings.ts
+// entities/settings (index.ts)
 export interface AppSettings { baseCurrency: 'RUB'; monthStartDay: number; nearThreshold: number }
 export const DEFAULT_SETTINGS: AppSettings; // { 'RUB', 1, 0.9 }
 export async function getSettings(db: Db): Promise<AppSettings>;
 export async function setSetting<K extends keyof AppSettings>(db: Db, key: K, value: AppSettings[K]): Promise<void>; // RangeError на недопустимом
-// transactions.ts
+// entities/transaction (index.ts)
 export type NewTransaction =
   | { type: 'expense'; amount: Kopecks; fromAccountId: string; categoryId: string; date: DateKey; note?: string }
   | { type: 'income'; amount: Kopecks; toAccountId: string; categoryId: string; date: DateKey; note?: string }
   | { type: 'transfer'; amount: Kopecks; toAmount?: Kopecks; fromAccountId: string; toAccountId: string; date: DateKey; note?: string };
 export async function addTransaction(db: Db, tx: NewTransaction): Promise<string>; // id; RangeError на сумме ≤ 0 / нецелой, кривой дате, from === to
 export async function softDeleteTransaction(db: Db, id: string): Promise<void>;
-// balances.ts
+// entities/account (index.ts)
 export async function getAccountBalances(db: Db): Promise<Record<string, Kopecks>>;
-// test-fixtures.ts (только тесты)
+// shared/db/test-fixtures.ts (только тесты)
 export async function seededIds(db: Db): Promise<{ account: Record<string, string>; category: Record<string, string> }>;
+export function insertTestTransaction(db: Db, tx: Omit<typeof transactions.$inferInsert, 'id'>): string; // прямая вставка, возвращает id
 ```
 
-- [ ] **Step 1: Хелпер для тестов** — `src/entities/test-fixtures.ts`:
+- [ ] **Step 1: Хелперы для тестов** — `src/shared/db/test-fixtures.ts`:
 
 ```ts
-import { accounts, categories } from '@/db/schema';
-import { seedDefaults } from '@/db/seed';
-import type { Db } from '@/db/types';
+import { newId } from '@/shared/lib/id';
+
+import { accounts, categories, transactions } from './schema';
+import { seedDefaults } from './seed';
+import type { Db } from './types';
 
 /** id счетов и категорий сида по имени — для тестов запросов. */
 export async function seededIds(
@@ -2530,15 +2916,24 @@ export async function seededIds(
   const category = Object.fromEntries((await db.select().from(categories)).map((c) => [c.name, c.id]));
   return { account, category };
 }
+
+/** Запись операции напрямую в таблицу, минуя сущность transaction: тестам других срезов нельзя её импортировать. */
+export function insertTestTransaction(db: Db, tx: Omit<typeof transactions.$inferInsert, 'id'>): string {
+  const id = newId();
+  db.insert(transactions)
+    .values({ ...tx, id })
+    .run();
+  return id;
+}
 ```
 
 - [ ] **Step 2: Написать падающие тесты**
 
-`src/entities/settings/settings.test.ts`:
+`src/entities/settings/model/settings.test.ts`:
 
 ```ts
-import { settings } from '@/db/schema';
-import { createTestDb } from '@/db/test-db';
+import { settings } from '@/shared/db/schema';
+import { createTestDb } from '@/shared/db/test-db';
 
 import { DEFAULT_SETTINGS, getSettings, setSetting } from './settings';
 
@@ -2573,14 +2968,14 @@ describe('settings', () => {
 });
 ```
 
-`src/entities/transaction/transactions.test.ts`:
+`src/entities/transaction/model/transactions.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
 
-import { transactions } from '@/db/schema';
-import { createTestDb } from '@/db/test-db';
-import { seededIds } from '@/entities/test-fixtures';
+import { transactions } from '@/shared/db/schema';
+import { createTestDb } from '@/shared/db/test-db';
+import { seededIds } from '@/shared/db/test-fixtures';
 
 import { addTransaction, softDeleteTransaction } from './transactions';
 
@@ -2669,15 +3064,14 @@ describe('addTransaction', () => {
 });
 ```
 
-`src/entities/account/balances.test.ts`:
+`src/entities/account/model/balances.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
 
-import { accounts } from '@/db/schema';
-import { createTestDb } from '@/db/test-db';
-import { seededIds } from '@/entities/test-fixtures';
-import { addTransaction, softDeleteTransaction } from '@/entities/transaction/transactions';
+import { accounts } from '@/shared/db/schema';
+import { createTestDb } from '@/shared/db/test-db';
+import { insertTestTransaction, seededIds } from '@/shared/db/test-fixtures';
 
 import { getAccountBalances } from './balances';
 
@@ -2699,21 +3093,21 @@ describe('getAccountBalances', () => {
     const main = account['Основная']!;
     const savings = account['Накопления']!;
     const date = '2026-10-15';
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'income',
       amount: 10_000_000,
       toAccountId: main,
       categoryId: category['Зарплата']!,
       date,
     });
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'expense',
       amount: 124000,
       fromAccountId: main,
       categoryId: category['Продукты']!,
       date,
     });
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'transfer',
       amount: 1_000_000,
       toAmount: 990_000,
@@ -2721,14 +3115,14 @@ describe('getAccountBalances', () => {
       toAccountId: savings,
       date,
     });
-    const removed = await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'expense',
       amount: 500000,
       fromAccountId: main,
       categoryId: category['Кафе']!,
       date,
+      deletedAt: Date.now(),
     });
-    await softDeleteTransaction(db, removed);
 
     const balances = await getAccountBalances(db);
     expect(balances[main]).toBe(10_000_000 - 124000 - 1_000_000);
@@ -2740,13 +3134,13 @@ describe('getAccountBalances', () => {
 - [ ] **Step 3: Запустить — должны упасть**
 
 Run: `npx jest src/entities`
-Expected: FAIL — три набора с `Cannot find module './settings'`, `'./transactions'`, `'./balances'` (у balances — ещё и `@/entities/transaction/transactions`).
+Expected: FAIL — три набора с `Cannot find module './settings'`, `'./transactions'`, `'./balances'`.
 
-- [ ] **Step 4: Настройки** — `src/entities/settings/settings.ts`:
+- [ ] **Step 4: Настройки** — `src/entities/settings/model/settings.ts`:
 
 ```ts
-import { settings } from '@/db/schema';
-import type { Db } from '@/db/types';
+import { settings } from '@/shared/db/schema';
+import type { Db } from '@/shared/db/types';
 import { NEAR_THRESHOLD } from '@/shared/theme/tokens';
 
 export interface AppSettings {
@@ -2802,13 +3196,13 @@ export async function setSetting<K extends keyof AppSettings>(db: Db, key: K, va
 }
 ```
 
-- [ ] **Step 5: Операции** — `src/entities/transaction/transactions.ts`:
+- [ ] **Step 5: Операции** — `src/entities/transaction/model/transactions.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
 
-import { transactions } from '@/db/schema';
-import type { Db } from '@/db/types';
+import { transactions } from '@/shared/db/schema';
+import type { Db } from '@/shared/db/types';
 import { newId } from '@/shared/lib/id';
 import type { Kopecks } from '@/shared/lib/money';
 import { type DateKey, isDateKey } from '@/shared/lib/period';
@@ -2863,13 +3257,13 @@ export async function softDeleteTransaction(db: Db, id: string): Promise<void> {
 }
 ```
 
-- [ ] **Step 6: Балансы** — `src/entities/account/balances.ts`:
+- [ ] **Step 6: Балансы** — `src/entities/account/model/balances.ts`:
 
 ```ts
 import { and, isNotNull, isNull, sql } from 'drizzle-orm';
 
-import { accounts, transactions } from '@/db/schema';
-import type { Db } from '@/db/types';
+import { accounts, transactions } from '@/shared/db/schema';
+import type { Db } from '@/shared/db/types';
 import type { Kopecks } from '@/shared/lib/money';
 
 /** Баланс каждого счёта: initialBalance + входящие − исходящие, без удалённых операций. */
@@ -2897,12 +3291,32 @@ export async function getAccountBalances(db: Db): Promise<Record<string, Kopecks
 }
 ```
 
-- [ ] **Step 7: Запустить — должны пройти**
+- [ ] **Step 7: Публичный API срезов** — по одному `index.ts` на срез:
+
+`src/entities/settings/index.ts`:
+
+```ts
+export { type AppSettings, DEFAULT_SETTINGS, getSettings, setSetting } from './model/settings';
+```
+
+`src/entities/transaction/index.ts`:
+
+```ts
+export { addTransaction, type NewTransaction, softDeleteTransaction } from './model/transactions';
+```
+
+`src/entities/account/index.ts`:
+
+```ts
+export { getAccountBalances } from './model/balances';
+```
+
+- [ ] **Step 8: Запустить — должны пройти**
 
 Run: `npx jest src/entities`
 Expected: PASS — 14 тестов (settings 4, transactions 8, balances 2).
 
-- [ ] **Step 8: Проверки и коммит**
+- [ ] **Step 9: Проверки и коммит** (`npm test` — всего 199 тестов, `npm run lint` проверяет и границы слоёв)
 
 ```bash
 npm test && npm run typecheck && npm run lint
@@ -2912,49 +3326,51 @@ git commit -m "feat: настройки, запись и удаление опе
 
 ---
 
-### Task 10: Сводка бюджета периода и демо-данные макета
+### Task 11: Сводка бюджета периода и демо-данные макета
 
 **Files:**
-- Create: `src/entities/budget/overview.ts`, `src/entities/budget/overview.test.ts`, `src/db/demo.ts`
+- Create: `src/entities/budget/model/overview.ts`, `src/entities/budget/model/overview.test.ts`, `src/entities/budget/index.ts`
+- Create: `src/shared/db/demo.ts`, `src/entities/account/model/balances.demo.test.ts`
+
+Срез `budget` не импортирует `settings` и `transaction` (соседние срезы слоя): настройки приходят параметром `BudgetSettings` — структурно это подмножество `AppSettings`. Тесты кладут операции через `insertTestTransaction`.
 
 **Interfaces:**
-- Consumes: `computeCategoryMonths` (задача 7); `divideKopecks` (задача 4); `periodOf`, `periodRange`, `daysLeftInPeriod`, `addDays`, `shiftPeriod` (задача 5); `AppSettings`, `getSettings`, `addTransaction`, `softDeleteTransaction`, `getAccountBalances`, `seededIds` (задача 9); `seedDefaults`, `DEFAULT_CATEGORIES` (задача 8).
+- Consumes: `computeCategoryMonths` (задача 8); `divideKopecks` (задача 5); `periodOf`, `periodRange`, `daysLeftInPeriod`, `addDays`, `shiftPeriod` (задача 6); `AppSettings`, `getSettings`, `addTransaction`, `softDeleteTransaction`, `getAccountBalances`, `seededIds` (задача 10); `seedDefaults`, `DEFAULT_CATEGORIES` (задача 9).
 - Produces:
 
 ```ts
-// overview.ts
+// entities/budget/model/overview.ts (реэкспортируется из index.ts)
+export interface BudgetSettings { monthStartDay: number; nearThreshold: number } // структурно подмножество AppSettings
 export type TileState = 'normal' | 'near' | 'over';
 export interface BudgetRow { categoryId: string; name: string; icon: string; hasLimit: boolean; limit: Kopecks; carryIn: Kopecks; available: Kopecks; spent: Kopecks; remaining: Kopecks; state: TileState }
 export interface BudgetOverview { period: PeriodKey; startDay: number; daysLeft: number; rows: BudgetRow[]; totalAvailable: Kopecks; totalCarry: Kopecks; totalSpent: Kopecks; totalRemaining: Kopecks; perDay: Kopecks }
 export function tileState(available: Kopecks, spent: Kopecks, nearThreshold: number): TileState;
-export async function getBudgetOverview(db: Db, today: DateKey, settings: AppSettings): Promise<BudgetOverview>;
-// demo.ts (только разработка)
+export async function getBudgetOverview(db: Db, today: DateKey, settings: BudgetSettings): Promise<BudgetOverview>;
+// shared/db/demo.ts (только разработка)
 export async function seedDemo(db: Db, today: DateKey): Promise<void>;
 ```
 
 Итоги (`total*`, `perDay`) — только по категориям с лимитом; `perDay = max(0, divideKopecks(totalRemaining, daysLeft))`. Период траты в SQL — `strftime('%Y-%m', date, '-(startDay−1) days')`, это то же, что `periodOf()`. Демо — таблица в спеке, раздел «Демо-данные».
 
-- [ ] **Step 1: Написать падающий тест** — `src/entities/budget/overview.test.ts`:
+- [ ] **Step 1: Написать падающий тест** — `src/entities/budget/model/overview.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
 
-import { categories, limitOverrides, transactions } from '@/db/schema';
-import { seedDemo } from '@/db/demo';
-import { createTestDb } from '@/db/test-db';
-import { getAccountBalances } from '@/entities/account/balances';
-import { DEFAULT_SETTINGS, getSettings } from '@/entities/settings/settings';
-import { seededIds } from '@/entities/test-fixtures';
-import { addTransaction, softDeleteTransaction } from '@/entities/transaction/transactions';
+import { seedDemo } from '@/shared/db/demo';
+import { categories, limitOverrides, transactions } from '@/shared/db/schema';
+import { createTestDb } from '@/shared/db/test-db';
+import { insertTestTransaction, seededIds } from '@/shared/db/test-fixtures';
 
-import { getBudgetOverview, tileState } from './overview';
+import { type BudgetSettings, getBudgetOverview, tileState } from './overview';
 
 const TODAY = '2026-10-15';
+const SETTINGS: BudgetSettings = { monthStartDay: 1, nearThreshold: 0.9 };
 
 async function demoOverview() {
   const db = createTestDb();
   await seedDemo(db, TODAY);
-  const overview = await getBudgetOverview(db, TODAY, await getSettings(db));
+  const overview = await getBudgetOverview(db, TODAY, SETTINGS);
   const row = (name: string) => overview.rows.find((r) => r.name === name)!;
   return { db, overview, row };
 }
@@ -2993,33 +3409,24 @@ describe('getBudgetOverview на демо-данных макета C', () => {
     expect(row('Здоровье')).toMatchObject({ limit: 500_000, carryIn: 180_000, available: 680_000, spent: 80_000 });
   });
 
-  it('балансы счетов как в лотке макета', async () => {
-    const { db } = await demoOverview();
-    const { account } = await seededIds(db);
-    const balances = await getAccountBalances(db);
-    expect(balances[account['Основная']!]).toBe(4_821_500);
-    expect(balances[account['Накопления']!]).toBe(1_264_000);
-    expect(balances[account['Наличные']!]).toBe(350_000);
-  });
-
   it('повторная загрузка демо даёт ту же картину', async () => {
     const { db, overview } = await demoOverview();
     await seedDemo(db, TODAY);
-    expect(await getBudgetOverview(db, TODAY, await getSettings(db))).toEqual(overview);
+    expect(await getBudgetOverview(db, TODAY, SETTINGS)).toEqual(overview);
   });
 
   it('удалённая трата не входит в spent', async () => {
     const { db } = await demoOverview();
     const { account, category } = await seededIds(db);
-    const id = await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'expense',
       amount: 50_000,
       fromAccountId: account['Основная']!,
       categoryId: category['Продукты']!,
       date: TODAY,
+      deletedAt: Date.now(),
     });
-    await softDeleteTransaction(db, id);
-    const overview = await getBudgetOverview(db, TODAY, DEFAULT_SETTINGS);
+    const overview = await getBudgetOverview(db, TODAY, SETTINGS);
     expect(overview.rows.find((r) => r.name === 'Продукты')!.spent).toBe(1_124_000);
   });
 });
@@ -3029,9 +3436,9 @@ describe('getBudgetOverview — периоды и лимиты', () => {
     const db = createTestDb();
     const { account, category } = await seededIds(db);
     const base = { type: 'expense' as const, fromAccountId: account['Основная']!, categoryId: category['Кафе']! };
-    await addTransaction(db, { ...base, amount: 100_000, date: '2026-10-05' });
-    await addTransaction(db, { ...base, amount: 30_000, date: '2026-10-12' });
-    const overview = await getBudgetOverview(db, TODAY, { ...DEFAULT_SETTINGS, monthStartDay: 10 });
+    insertTestTransaction(db, { ...base, amount: 100_000, date: '2026-10-05' });
+    insertTestTransaction(db, { ...base, amount: 30_000, date: '2026-10-12' });
+    const overview = await getBudgetOverview(db, TODAY, { ...SETTINGS, monthStartDay: 10 });
     expect(overview.period).toBe('2026-10');
     expect(overview.daysLeft).toBe(26);
     expect(overview.rows.find((r) => r.name === 'Кафе')!.spent).toBe(30_000);
@@ -3045,14 +3452,14 @@ describe('getBudgetOverview — периоды и лимиты', () => {
       .set({ carryMode: 'surplus', carryStart: '2026-09' })
       .where(eq(categories.id, category['Кафе']!));
     // 2026-10-05 — ещё сентябрьский период (10 сен – 9 окт): лимит 7 000, потрачено 1 000 → +6 000
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'expense',
       amount: 100_000,
       fromAccountId: account['Основная']!,
       categoryId: category['Кафе']!,
       date: '2026-10-05',
     });
-    const overview = await getBudgetOverview(db, TODAY, { ...DEFAULT_SETTINGS, monthStartDay: 10 });
+    const overview = await getBudgetOverview(db, TODAY, { ...SETTINGS, monthStartDay: 10 });
     expect(overview.rows.find((r) => r.name === 'Кафе')).toMatchObject({
       carryIn: 600_000,
       available: 1_300_000,
@@ -3064,7 +3471,7 @@ describe('getBudgetOverview — периоды и лимиты', () => {
     const db = createTestDb();
     const { category } = await seededIds(db);
     await db.insert(limitOverrides).values({ categoryId: category['Одежда']!, period: '2026-10', amount: 1_500_000 });
-    const overview = await getBudgetOverview(db, TODAY, DEFAULT_SETTINGS);
+    const overview = await getBudgetOverview(db, TODAY, SETTINGS);
     expect(overview.rows.find((r) => r.name === 'Одежда')).toMatchObject({ limit: 1_500_000, available: 1_500_000 });
   });
 
@@ -3073,14 +3480,14 @@ describe('getBudgetOverview — периоды и лимиты', () => {
     const { account, category } = await seededIds(db);
     await db.update(categories).set({ monthlyLimit: null }).where(eq(categories.id, category['Подписки']!));
     await db.update(categories).set({ archived: true }).where(eq(categories.id, category['Одежда']!));
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'expense',
       amount: 99_000,
       fromAccountId: account['Основная']!,
       categoryId: category['Подписки']!,
       date: TODAY,
     });
-    const overview = await getBudgetOverview(db, TODAY, DEFAULT_SETTINGS);
+    const overview = await getBudgetOverview(db, TODAY, SETTINGS);
     expect(overview.rows.map((r) => r.name)).not.toContain('Одежда');
     expect(overview.rows.find((r) => r.name === 'Подписки')).toMatchObject({
       hasLimit: false,
@@ -3094,14 +3501,14 @@ describe('getBudgetOverview — периоды и лимиты', () => {
   it('перерасход по всем категориям: perDay не уходит в минус', async () => {
     const db = createTestDb();
     const { account, category } = await seededIds(db);
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'expense',
       amount: 9_000_000,
       fromAccountId: account['Основная']!,
       categoryId: category['Кафе']!,
       date: TODAY,
     });
-    const overview = await getBudgetOverview(db, TODAY, DEFAULT_SETTINGS);
+    const overview = await getBudgetOverview(db, TODAY, SETTINGS);
     expect(overview.totalRemaining).toBeLessThan(0);
     expect(overview.perDay).toBe(0);
   });
@@ -3109,21 +3516,21 @@ describe('getBudgetOverview — периоды и лимиты', () => {
   it('доходы и переводы не считаются тратами', async () => {
     const db = createTestDb();
     const { account, category } = await seededIds(db);
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'income',
       amount: 500_000,
       toAccountId: account['Основная']!,
       categoryId: category['Зарплата']!,
       date: TODAY,
     });
-    await addTransaction(db, {
+    insertTestTransaction(db, {
       type: 'transfer',
       amount: 500_000,
       fromAccountId: account['Основная']!,
       toAccountId: account['Наличные']!,
       date: TODAY,
     });
-    expect((await getBudgetOverview(db, TODAY, DEFAULT_SETTINGS)).totalSpent).toBe(0);
+    expect((await getBudgetOverview(db, TODAY, SETTINGS)).totalSpent).toBe(0);
     expect(await db.$count(transactions)).toBe(2);
   });
 });
@@ -3147,21 +3554,26 @@ describe('tileState', () => {
 - [ ] **Step 2: Запустить — должен упасть**
 
 Run: `npx jest src/entities/budget`
-Expected: FAIL — `Cannot find module '@/db/demo'`.
+Expected: FAIL — `Cannot find module '@/shared/db/demo'`.
 
-- [ ] **Step 3: Сводка** — `src/entities/budget/overview.ts`:
+- [ ] **Step 3: Сводка** — `src/entities/budget/model/overview.ts`:
 
 ```ts
 import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
 
-import { categories, limitOverrides, transactions } from '@/db/schema';
-import type { Db } from '@/db/types';
-import type { AppSettings } from '@/entities/settings/settings';
+import { categories, limitOverrides, transactions } from '@/shared/db/schema';
+import type { Db } from '@/shared/db/types';
 import { computeCategoryMonths } from '@/shared/lib/carry';
 import { divideKopecks, type Kopecks } from '@/shared/lib/money';
 import { type DateKey, daysLeftInPeriod, type PeriodKey, periodOf, periodRange } from '@/shared/lib/period';
 
 export type TileState = 'normal' | 'near' | 'over';
+
+/** Нужная сводке часть настроек. Структурно совместима с AppSettings из entities/settings: срезы одного слоя друг друга не импортируют. */
+export interface BudgetSettings {
+  monthStartDay: number;
+  nearThreshold: number;
+}
 
 export interface BudgetRow {
   categoryId: string;
@@ -3195,7 +3607,7 @@ export function tileState(available: Kopecks, spent: Kopecks, nearThreshold: num
   return 'normal';
 }
 
-export async function getBudgetOverview(db: Db, today: DateKey, settings: AppSettings): Promise<BudgetOverview> {
+export async function getBudgetOverview(db: Db, today: DateKey, settings: BudgetSettings): Promise<BudgetOverview> {
   const startDay = settings.monthStartDay;
   const period = periodOf(today, startDay);
   const { endExclusive } = periodRange(period, startDay);
@@ -3279,7 +3691,7 @@ export async function getBudgetOverview(db: Db, today: DateKey, settings: AppSet
 }
 ```
 
-- [ ] **Step 4: Демо-данные** — `src/db/demo.ts`:
+- [ ] **Step 4: Демо-данные** — `src/shared/db/demo.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -3428,12 +3840,48 @@ export async function seedDemo(db: Db, today: DateKey): Promise<void> {
 }
 ```
 
-- [ ] **Step 5: Запустить — должен пройти**
+- [ ] **Step 5: Публичный API среза и тест балансов демо**
+
+`src/entities/budget/index.ts`:
+
+```ts
+export {
+  type BudgetOverview,
+  type BudgetRow,
+  type BudgetSettings,
+  getBudgetOverview,
+  type TileState,
+  tileState,
+} from './model/overview';
+```
+
+`src/entities/account/model/balances.demo.test.ts` (балансы демо-данных как в лотке макета; лежит здесь, потому что проверяет `getAccountBalances`, а `demo.ts` появился только сейчас):
+
+```ts
+import { seedDemo } from '@/shared/db/demo';
+import { createTestDb } from '@/shared/db/test-db';
+import { seededIds } from '@/shared/db/test-fixtures';
+
+import { getAccountBalances } from './balances';
+
+it('балансы демо-данных — как в лотке макета', async () => {
+  const db = createTestDb();
+  await seedDemo(db, '2026-10-15');
+  const { account } = await seededIds(db);
+  const balances = await getAccountBalances(db);
+  expect(balances[account['Основная']!]).toBe(4_821_500);
+  expect(balances[account['Накопления']!]).toBe(1_264_000);
+  expect(balances[account['Наличные']!]).toBe(350_000);
+});
+```
+
+- [ ] **Step 6: Запустить — должен пройти**
 
 Run: `npx jest src/entities/budget`
-Expected: PASS — 20 тестов. Если не сходится `totalRemaining`, сначала сверьте суммы в `seedDemo` с таблицей в спеке: остатки всех восьми категорий в сумме дают 22 390 ₽.
+Run: `npx jest src/entities`
+Expected: PASS — 20 тестов в `budget` (19) и `balances.demo` (1). Если не сходится `totalRemaining`, сначала сверьте суммы в `seedDemo` с таблицей в спеке: остатки всех восьми категорий в сумме дают 22 390 ₽.
 
-- [ ] **Step 6: Проверки и коммит**
+- [ ] **Step 7: Проверки и коммит**
 
 ```bash
 npm test && npm run typecheck && npm run lint
@@ -3443,67 +3891,23 @@ git commit -m "feat: сводка бюджета периода с перено�
 
 ---
 
-### Task 11: Подключение базы в приложении и временная сводка на «Бюджете»
+### Task 12: Подключение базы в приложении и страница «Бюджет»
 
 **Files:**
-- Create: `src/db/DatabaseGate.tsx`, `src/db/useDataVersion.ts`, `src/entities/budget/useBudgetOverview.ts`, `src/features/budget-summary/BudgetSummary.tsx`
-- Modify: `src/app/_layout.tsx`, `src/app/(tabs)/index.tsx`, `src/app/(tabs)/more.tsx`
+- Create: `src/shared/db/useDataVersion.ts`
+- Create: `src/application/DatabaseGate.tsx`, `src/application/index.ts`
+- Create: `src/widgets/budget-summary/model/useBudgetOverview.ts`, `src/widgets/budget-summary/ui/BudgetSummary.tsx`, `src/widgets/budget-summary/index.ts`
+- Modify: `src/pages/budget/ui/BudgetPage.tsx`, `src/pages/more/ui/MorePage.tsx`, `src/app/_layout.tsx`
+
+Слои (сверху вниз): `app` (маршруты) → `application` → `pages` → `widgets` → `entities` → `shared`. Маршруты `src/app/(tabs)/*` не меняются: они уже реэкспортируют страницы (задача 4).
 
 **Interfaces:**
-- Consumes: `db`, `expoDrizzle` (задача 8), `seedDefaults` (задача 8), `seedDemo`, `getBudgetOverview`, `BudgetOverview`, `BudgetRow` (задача 10), `getSettings` (задача 9), `formatMoney` (задача 4), `periodTitle`, `monthNameGenitive`, `shiftPeriod`, `toDateKey` (задача 5), `AppText`, `Screen`, `PlaceholderScreen`, `useTokens`, `radii` (задачи 2–3).
-- Produces: `DatabaseGate({ children })` — миграции и сид до рендера детей, экран ошибки при сбое; `useDataVersion(): number` — растёт после изменений базы (пачкой раз в 50 мс) и при возврате приложения на передний план; `useBudgetOverview(): { overview: BudgetOverview | null; error: Error | null }`; `BudgetSummary({ overview })`.
+- Consumes: `db`, `expoDrizzle` (`@/shared/db/client`), `seedDefaults` (`@/shared/db/seed`), `seedDemo` (`@/shared/db/demo`) — задачи 9 и 11; `getBudgetOverview`, `BudgetOverview`, `BudgetRow` из `@/entities/budget`, `getSettings` из `@/entities/settings` — задачи 10 и 11; `formatMoney` (задача 5), `periodTitle`, `monthNameGenitive`, `shiftPeriod`, `toDateKey` (задача 6), `AppText`, `Screen`, `PlaceholderScreen`, `useTokens`, `radii` (`@/shared/*`, задачи 2–3).
+- Produces: `useDataVersion(): number` (`shared/db`) — растёт после изменений базы (пачкой раз в 50 мс) и при возврате приложения на передний план; `DatabaseGate({ children })` (`@/application`) — миграции и сид до рендера детей, экран ошибки при сбое; `useBudgetOverview(): { overview: BudgetOverview | null; error: Error | null }` и `BudgetSummary({ overview })` (`@/widgets/budget-summary`).
 
-Это клей между базой и экраном. Логика под ним уже покрыта тестами задач 4–10, поэтому здесь проверка — typecheck, бандл и устройство.
+Здесь собирается всё, что раньше нельзя было связать без нарушения границ слоёв: два среза `entities` (`settings`, `budget`) объединяет вышестоящий виджет, а запуск базы и сида — слой `application`. Логика под ними покрыта тестами задач 5–11, поэтому здесь проверка — typecheck, lint (границы слоёв), бандл и устройство.
 
-- [ ] **Step 1: Ворота базы и счётчик изменений**
-
-`src/db/DatabaseGate.tsx`:
-
-```tsx
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
-import { type ReactNode, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-
-import { AppText } from '@/shared/ui/AppText';
-import { Screen } from '@/shared/ui/Screen';
-
-import migrations from '../../drizzle/migrations';
-import { db, expoDrizzle } from './client';
-import { seedDefaults } from './seed';
-
-/** Применяет миграции и сид; до готовности ничего не рендерит, при ошибке показывает её. */
-export function DatabaseGate({ children }: { children: ReactNode }) {
-  const { success, error } = useMigrations(expoDrizzle, migrations);
-  const [ready, setReady] = useState(false);
-  const [seedError, setSeedError] = useState<Error | null>(null);
-
-  useEffect(() => {
-    if (!success) return;
-    seedDefaults(db).then(
-      () => setReady(true),
-      (e: unknown) => setSeedError(e instanceof Error ? e : new Error(String(e))),
-    );
-  }, [success]);
-
-  const failure = error ?? seedError;
-  if (failure) {
-    return (
-      <Screen>
-        <View style={styles.error}>
-          <AppText variant="titleApp">Не удалось открыть базу</AppText>
-          <AppText variant="caption">{failure.message}</AppText>
-        </View>
-      </Screen>
-    );
-  }
-  if (!ready) return null;
-  return children;
-}
-
-const styles = StyleSheet.create({ error: { padding: 20, gap: 8 } });
-```
-
-`src/db/useDataVersion.ts`:
+- [ ] **Step 1: Счётчик изменений базы** — `src/shared/db/useDataVersion.ts`:
 
 ```ts
 import { addDatabaseChangeListener } from 'expo-sqlite';
@@ -3539,17 +3943,72 @@ export function useDataVersion(): number {
 }
 ```
 
-- [ ] **Step 2: Хук сводки** — `src/entities/budget/useBudgetOverview.ts`:
+- [ ] **Step 2: Ворота базы (слой `application`)**
+
+`src/application/DatabaseGate.tsx`:
+
+```tsx
+import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import { type ReactNode, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { db, expoDrizzle } from '@/shared/db/client';
+import { seedDefaults } from '@/shared/db/seed';
+import { AppText } from '@/shared/ui/AppText';
+import { Screen } from '@/shared/ui/Screen';
+
+import migrations from '../../drizzle/migrations';
+
+/** Применяет миграции и сид; до готовности ничего не рендерит, при ошибке показывает её. */
+export function DatabaseGate({ children }: { children: ReactNode }) {
+  const { success, error } = useMigrations(expoDrizzle, migrations);
+  const [ready, setReady] = useState(false);
+  const [seedError, setSeedError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!success) return;
+    seedDefaults(db).then(
+      () => setReady(true),
+      (e: unknown) => setSeedError(e instanceof Error ? e : new Error(String(e))),
+    );
+  }, [success]);
+
+  const failure = error ?? seedError;
+  if (failure) {
+    return (
+      <Screen>
+        <View style={styles.error}>
+          <AppText variant="titleApp">Не удалось открыть базу</AppText>
+          <AppText variant="caption">{failure.message}</AppText>
+        </View>
+      </Screen>
+    );
+  }
+  if (!ready) return null;
+  return children;
+}
+
+const styles = StyleSheet.create({ error: { padding: 20, gap: 8 } });
+```
+
+`src/application/index.ts`:
+
+```ts
+export { DatabaseGate } from './DatabaseGate';
+```
+
+- [ ] **Step 3: Виджет сводки бюджета**
+
+`src/widgets/budget-summary/model/useBudgetOverview.ts`:
 
 ```ts
 import { useEffect, useState } from 'react';
 
-import { db } from '@/db/client';
-import { useDataVersion } from '@/db/useDataVersion';
-import { getSettings } from '@/entities/settings/settings';
+import { db } from '@/shared/db/client';
+import { useDataVersion } from '@/shared/db/useDataVersion';
+import { getBudgetOverview, type BudgetOverview } from '@/entities/budget';
+import { getSettings } from '@/entities/settings';
 import { toDateKey } from '@/shared/lib/period';
-
-import { type BudgetOverview, getBudgetOverview } from './overview';
 
 type State = { overview: BudgetOverview | null; error: Error | null };
 
@@ -3574,12 +4033,12 @@ export function useBudgetOverview(): State {
 }
 ```
 
-- [ ] **Step 3: Временная сводка** — `src/features/budget-summary/BudgetSummary.tsx`:
+`src/widgets/budget-summary/ui/BudgetSummary.tsx`:
 
 ```tsx
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import type { BudgetOverview, BudgetRow } from '@/entities/budget/overview';
+import type { BudgetOverview, BudgetRow } from '@/entities/budget';
 import { formatMoney } from '@/shared/lib/money';
 import { monthNameGenitive, periodTitle, shiftPeriod, toDateKey } from '@/shared/lib/period';
 import { radii } from '@/shared/theme/tokens';
@@ -3659,59 +4118,25 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 4: Экраны**
+`src/widgets/budget-summary/index.ts`:
 
-`src/app/_layout.tsx` — заменить целиком (добавлен `DatabaseGate` вокруг `Stack`):
-
-```tsx
-import '../../global.css';
-
-import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
-import { HeroUINativeProvider } from 'heroui-native';
-import { useEffect } from 'react';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-
-import { DatabaseGate } from '@/db/DatabaseGate';
-import { fontAssets } from '@/shared/theme/fonts';
-
-SplashScreen.preventAutoHideAsync();
-
-export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts(fontAssets);
-  const ready = fontsLoaded || fontError !== null;
-
-  useEffect(() => {
-    if (ready) SplashScreen.hide();
-  }, [ready]);
-
-  if (!ready) return null;
-  return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <HeroUINativeProvider>
-        <StatusBar style="auto" />
-        <DatabaseGate>
-          <Stack screenOptions={{ headerShown: false }} />
-        </DatabaseGate>
-      </HeroUINativeProvider>
-    </GestureHandlerRootView>
-  );
-}
+```ts
+export { useBudgetOverview } from './model/useBudgetOverview';
+export { BudgetSummary } from './ui/BudgetSummary';
 ```
 
-`src/app/(tabs)/index.tsx`:
+- [ ] **Step 4: Страницы и корневой layout**
+
+`src/pages/budget/ui/BudgetPage.tsx` — заменить целиком:
 
 ```tsx
 import { StyleSheet, View } from 'react-native';
 
-import { useBudgetOverview } from '@/entities/budget/useBudgetOverview';
-import { BudgetSummary } from '@/features/budget-summary/BudgetSummary';
 import { AppText } from '@/shared/ui/AppText';
 import { Screen } from '@/shared/ui/Screen';
+import { BudgetSummary, useBudgetOverview } from '@/widgets/budget-summary';
 
-export default function BudgetScreen() {
+export function BudgetPage() {
   const { overview, error } = useBudgetOverview();
   return (
     <Screen>
@@ -3728,21 +4153,21 @@ export default function BudgetScreen() {
 const styles = StyleSheet.create({ message: { padding: 20 } });
 ```
 
-`src/app/(tabs)/more.tsx` (кнопка демо — только в `__DEV__`):
+`src/pages/more/ui/MorePage.tsx` — заменить целиком (кнопка демо — только в `__DEV__`):
 
 ```tsx
 import { router } from 'expo-router';
 import { Button } from 'heroui-native';
 import { useState } from 'react';
 
-import { db } from '@/db/client';
-import { seedDemo } from '@/db/demo';
+import { db } from '@/shared/db/client';
+import { seedDemo } from '@/shared/db/demo';
 import { toDateKey } from '@/shared/lib/period';
 import { useTokens } from '@/shared/theme/useTokens';
 import { AppText } from '@/shared/ui/AppText';
 import { PlaceholderScreen } from '@/shared/ui/PlaceholderScreen';
 
-export default function MoreScreen() {
+export function MorePage() {
   const t = useTokens();
   const [status, setStatus] = useState<string | null>(null);
 
@@ -3774,6 +4199,46 @@ export default function MoreScreen() {
 }
 ```
 
+`src/app/_layout.tsx` — заменить целиком (`DatabaseGate` вокруг `Stack`):
+
+```tsx
+import '../../global.css';
+
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { HeroUINativeProvider } from 'heroui-native';
+import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+import { DatabaseGate } from '@/application';
+import { fontAssets } from '@/shared/theme/fonts';
+
+SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const ready = fontsLoaded || fontError !== null;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
+
+  if (!ready) return null;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <HeroUINativeProvider>
+        <StatusBar style="auto" />
+        <DatabaseGate>
+          <Stack screenOptions={{ headerShown: false }} />
+        </DatabaseGate>
+      </HeroUINativeProvider>
+    </GestureHandlerRootView>
+  );
+}
+```
+
 - [ ] **Step 5: Проверки**
 
 ```bash
@@ -3783,11 +4248,12 @@ npm run lint
 npx expo export --platform android --output-dir dist
 ```
 
-Expected: `Test Suites: 11 passed`, `Tests: 213 passed`; typecheck и lint без ошибок; `› android bundles (1):`.
+Expected: `Test Suites: 12 passed`, `Tests: 219 passed`; typecheck и lint без ошибок (lint заодно проверяет границы слоёв и циклы); `› android bundles (1):`. Если `expo export` жалуется на путь из чужой папки, добавить `--clear`.
 
 - [ ] **Step 6: Проверка на телефоне**
 
 ```bash
+npm run adb      # телефон найден, проброс порта 8081
 npm start
 ```
 
@@ -3803,5 +4269,5 @@ npm start
 
 ```bash
 git add -A
-git commit -m "feat: база в приложении и временная сводка бюджета с демо-данными"
+git commit -m "feat: база в приложении и страница «Бюджет» с демо-данными"
 ```
