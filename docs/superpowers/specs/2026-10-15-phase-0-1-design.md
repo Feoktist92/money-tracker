@@ -1,7 +1,7 @@
 # Монеты: фазы 0–1 — каркас, данные и расчёты
 
 Дата: 2026-10-15. Статус: согласовано для реализации.
-Источники: `PLAN.md` (разделы 0–4, 5.1–5.2, 7), `DESIGN.md`, `PRODUCT.md`, макет «Монеты — варианты дизайна» (https://claude.ai/artifact/78w4GnYmarSo9TTppdfLkp, артборды C-main и C-carry).
+Источники: `docs/PLAN.md` (разделы 0–4, 5.1–5.2, 7), `docs/DESIGN.md`, `docs/PRODUCT.md`, макет «Монеты — варианты дизайна» (https://claude.ai/artifact/78w4GnYmarSo9TTppdfLkp, артборды C-main и C-carry).
 План реализации: `docs/superpowers/plans/2026-10-15-phase-0-1-skeleton-and-data.md`.
 
 ## 1. Что получится
@@ -32,7 +32,7 @@ Dev-сборка ставится на Android-телефон. Приложен�
 - Правила продублированы в `AGENTS.md` для следующих сессий.
 
 ### Деньги
-- Только целые копейки (`Kopecks = number`, `Number.isSafeInteger`). Округление и деление — только в `src/shared/lib/money.ts`.
+- Только целые копейки (`Kopecks = number`, `Number.isSafeInteger`). Округление до копеек — только через `src/shared/lib/money` (`roundToKopecks`).
 - Округление — половина от нуля. Шум float гасится через `toPrecision(15)`, поэтому `1.005 ₽` → `101` коп.
 - Формат — `Intl.NumberFormat('ru-RU')`. Любой пробел-разделитель нормализуется в U+00A0, минус — U+2212, валюта — ` ₽` через неразрывный пробел. Копейки показываются, только если они есть (`1 240,50 ₽`). В сводке они не показываются вовсе (`kopecks: 'never'`).
 

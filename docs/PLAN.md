@@ -1,7 +1,7 @@
 # Монеты — личный бюджет на React Native (аналог CoinKeeper)
 
 Версия 3. Выбран дизайн C «Мозаика» (вместо A «Конверты») и добавлены три функции: перенос остатка, разбор уведомлений банков, быстрый ввод суммы. Предыдущая версия плана — `PLAN.v1.md`.
-Макеты: холст «Монеты — варианты дизайна» (экраны C: главный, перетаскивание, ввод суммы, из уведомлений, категория и перенос; A и B остались как архив). Токены и правила — `DESIGN.md`. Продуктовый контекст — `PRODUCT.md`.
+Макеты: холст «Монеты — варианты дизайна» (экраны C: главный, перетаскивание, ввод суммы, из уведомлений, категория и перенос; A и B остались как архив). Токены и правила — `docs/DESIGN.md`. Продуктовый контекст — `docs/PRODUCT.md`.
 
 ## 0. Решения
 
@@ -33,7 +33,7 @@
 
 - **Expo** (актуальный SDK) + TypeScript (strict) + **Expo Router** (вкладки и модалки)
 - **Dev build** (`expo-dev-client`), не Expo Go: нужны Reanimated, SQLite и собственный нативный модуль для уведомлений
-- **HeroUI Native** + **Uniwind** (Tailwind v4): нижняя навигация, вкладки, шторки, поля, тосты; тема токенами из `DESIGN.md`
+- **HeroUI Native** + **Uniwind** (Tailwind v4): нижняя навигация, вкладки, шторки, поля, тосты; тема токенами из `docs/DESIGN.md`
 - **expo-sqlite + Drizzle ORM**: схема, миграции, `useLiveQuery`
 - **Zustand**: период, фильтры, состояние перетаскивания, настройки (persist в MMKV или AsyncStorage)
 - **react-native-gesture-handler + react-native-reanimated**: перетаскивание монет на UI-потоке; **expo-haptics**
@@ -80,18 +80,24 @@ settings      { key, value }   // baseCurrency, monthStartDay, theme, notificati
 
 ## 4. Структура проекта
 
+Feature-Sliced Design (правила и проверка линтером — `AGENTS.md`). Слои сверху вниз, импорт только вниз, срезы одного слоя друг друга не импортируют, снаружи срез виден только через `index.ts`, циклов нет.
+
 ```
 src/
-  app/                       # Expo Router
-    (tabs)/index.tsx         # Бюджет: категории и лоток монет
-    (tabs)/history.tsx  reports.tsx  more.tsx
-    amount-sheet.tsx         # шторка ввода суммы (модалка)
-    inbox.tsx                # Из уведомлений
-    category/[id].tsx  account/[id].tsx  import/...
-  db/        schema.ts  client.ts  migrations/  seed.ts
-  entities/  account/ category/ transaction/ pending/
-  features/  coin-drag/ amount-input/ carry-over/ bank-notifications/ csv-import/ backup/ recurring/
-  shared/    ui/ (Coin, Tile, Keypad...)  lib/money.ts period.ts calc.ts carry.ts  theme/tokens.ts
+  app/            # слой app: только маршруты Expo Router, тонкие реэкспорты страниц
+    (tabs)/index.tsx history.tsx reports.tsx more.tsx
+    amount-sheet.tsx  inbox.tsx  category/[id].tsx  account/[id].tsx  import/...   # по фазам
+  application/    # запуск приложения: миграции, внешние ключи, сид, сплэш (DatabaseGate)
+  pages/          # экраны: budget, history, reports, more, ...
+  widgets/        # bottom-nav, budget-mosaic, coin-tray, budget-header, ...
+  features/       # coin-drag, amount-input, carry-over, bank-notifications, csv-import, backup, recurring
+  entities/       # account, category, transaction, budget, settings, pending, ...  (ui/ model/ index.ts)
+  shared/         # сегмент / модуль-папка / index.ts + тесты рядом
+    lib/          # money, period, calc, carry, id, mosaic, ...
+    db/           # schema, types, client, seed (+demo), testing, useDataVersion
+    theme/        # tokens, fonts, useTokens
+    ui/           # AppText, Screen, PlaceholderScreen, Coin, Tile, Keypad, ...
+drizzle/          # миграции drizzle-kit
 modules/
   notification-listener/     # нативный модуль Kotlin + config plugin
 ```
@@ -156,14 +162,14 @@ carryIn(m)   = none → 0 | surplus → max(0, closing(m−1)) | surplus_debt �
 
 - Главный экран: шапка с выбором месяца, пилюлей «Осталось … ₽» и колокольчиком «Из уведомлений» с бейджем; мозаика плиток; лоток монет (доход слева, затем счета); нижняя навигация Material (Бюджет, Операции, Отчёты, Ещё).
 - Плитка: значок и название, остаток крупно (при перерасходе «−860 ₽»), «потрачено из лимита», при переносе третья строка «+ 700 с сентября». Площадь пропорциональна `available`, заливка снизу — `spent / available`.
-- Раскладка стабильна: зависит только от лимитов и переноса, не от трат. Алгоритм — две колонки, жадная раздача по весу, минимум 48 dp на плитку, подробности и тесты — в `DESIGN.md` (раздел «Раскладка мозаики»), код в `src/features/mosaic/layout.ts`.
+- Раскладка стабильна: зависит только от лимитов и переноса, не от трат. Алгоритм — две колонки, жадная раздача по весу, минимум 48 dp на плитку, подробности и тесты — в `docs/DESIGN.md` (раздел «Раскладка мозаики»), код в `src/features/mosaic/layout.ts`.
 - Состояния плитки: обычная, «почти» (янтарная, расход ≥ 90% доступного), «перерасход» (красная). Порог 90% — настройка.
 - Перетаскивание: долгий тап 150 мс по монете, призрак в оверлее; плитка-цель подсвечивается рамкой, остальные тускнеют до 0,55; отпускание над плиткой открывает шторку суммы, иначе монета возвращается пружиной. Допустимые пары: доход → счёт, счёт → категория, счёт → счёт.
 - Нажатие на плитку открывает экран категории: операции месяца и настройки лимита и переноса.
 - Соответствие компонентам HeroUI Native: BottomSheet (ввод суммы), Tabs/ButtonGroup (режим переноса), TextField (лимит, комментарий), Chip (недавние суммы), Toast или snackbar (отмена записи), Button. Монета, Mosaic, Tile, Keypad — свои компоненты.
 - Доступность: цели нажатия ≥ 48 dp, контраст текста ≥ 4.5:1 (проверено для всех пар обеих тем), у иконок-кнопок есть подписи, поддержка крупного шрифта (проверять при `font_scale` 1.3). Мозаика читается и для TalkBack: у плитки подпись «Продукты, осталось 6 760 рублей из 18 000, потрачено 62 процента».
 - Риск: у мелких категорий плитка получается тесной (в макете «Подписки» 49 dp). Мера: одна строка вместо трёх, минимум 48 dp, при большом числе категорий скролл. Если мозаика на реальных данных окажется неудобной, откат к варианту A занимает один экран (данные и функции от дизайна не зависят).
-- Всё остальное — `DESIGN.md`.
+- Всё остальное — `docs/DESIGN.md`.
 
 ## 7. Фазы
 

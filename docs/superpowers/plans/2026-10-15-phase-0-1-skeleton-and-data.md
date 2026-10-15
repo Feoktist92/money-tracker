@@ -8,7 +8,7 @@
 
 **Tech Stack:** Expo 57.0.x, React Native 0.86, React 19.2, TypeScript 6.0 (strict), Expo Router 57 (`expo-router/js-tabs`), HeroUI Native 1.0.10 + Uniwind 1.12 (Tailwind 4.3), expo-sqlite 57 + drizzle-orm 0.45.4 / drizzle-kit 0.31.11, Golos Text, lucide-react-native, Jest 29 + jest-expo 57, better-sqlite3 13 (только тесты), eslint-plugin-import (границы слоёв).
 
-**Spec:** `docs/superpowers/specs/2026-10-15-phase-0-1-design.md`. Это сводка решений из `PLAN.md` (разделы 0–4, 5.1–5.2, 7), `DESIGN.md`, `PRODUCT.md` и макета https://claude.ai/artifact/78w4GnYmarSo9TTppdfLkp (артборды C-main, C-carry).
+**Spec:** `docs/superpowers/specs/2026-10-15-phase-0-1-design.md`. Это сводка решений из `docs/PLAN.md` (разделы 0–4, 5.1–5.2, 7), `docs/DESIGN.md`, `docs/PRODUCT.md` и макета https://claude.ai/artifact/78w4GnYmarSo9TTppdfLkp (артборды C-main, C-carry).
 
 **Ход выполнения:** задачи 1–12 выполнены и приняты ревью. После задачи 3 пользователь потребовал структуру по FSD — добавлена задача 4 (перенос в слои и проверка границ), остальные сдвинуты на одну. Финальное ревью ветки дало «готово с правками»; после него пользователь потребовал разложить `shared` по подпапкам — задача 13 делает это и закрывает замечания ревью.
 
@@ -460,7 +460,7 @@ describe.each(['light', 'dark'] as const)('global.css ↔ tokens.ts (%s)', (vari
 Run: `npx jest src/shared/theme`
 Expected: FAIL — `Cannot find module './tokens'`.
 
-- [ ] **Step 5: Токены** — `src/shared/theme/tokens.ts` (значения из `DESIGN.md`, «Токены в коде» и «Цвет»):
+- [ ] **Step 5: Токены** — `src/shared/theme/tokens.ts` (значения из `docs/DESIGN.md`, «Токены в коде» и «Цвет»):
 
 ```ts
 // Токены DESIGN.md («Токены в коде», «Цвет»). Те же значения продублированы в global.css —
