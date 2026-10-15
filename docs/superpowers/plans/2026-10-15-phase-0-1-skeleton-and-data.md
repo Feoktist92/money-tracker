@@ -10,9 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-15-phase-0-1-design.md`. Это сводка решений из `PLAN.md` (разделы 0–4, 5.1–5.2, 7), `DESIGN.md`, `PRODUCT.md` и макета https://claude.ai/artifact/78w4GnYmarSo9TTppdfLkp (артборды C-main, C-carry).
 
-**Ход выполнения:** задачи 1–3 выполнены (коммиты `fe689cf`, `dadffd6`, `c78d1e3`). После них пользователь потребовал структуру по FSD — добавлена задача 4 (перенос в слои и проверка границ), остальные задачи сдвинуты на одну и написаны по FSD.
+**Ход выполнения:** задачи 1–12 выполнены и приняты ревью. После задачи 3 пользователь потребовал структуру по FSD — добавлена задача 4 (перенос в слои и проверка границ), остальные сдвинуты на одну. Финальное ревью ветки дало «готово с правками»; после него пользователь потребовал разложить `shared` по подпапкам — задача 13 делает это и закрывает замечания ревью.
 
-**Проверено:** код задач 4–12 прогнан в копии проекта: 220 тестов, `tsc` без ошибок, `expo lint` без замечаний (включая правила границ слоёв), `npx expo export --platform android` собирает бандл. Задача 4 отдельно проверена поверх реального состояния репозитория после задачи 3 (51 тест). Если команда ведёт себя не так, как написано в шаге, сначала сверьте версии пакетов из `package.json`, а не переписывайте код наугад.
+**Проверено:** код задач 4–13 прогнан в копии проекта: 228 тестов, `tsc` без ошибок, `expo lint` без замечаний (включая правила границ слоёв), `npx expo export --platform android` собирает бандл. Задача 4 отдельно проверена поверх реального состояния репозитория после задачи 3 (51 тест). Если команда ведёт себя не так, как написано в шаге, сначала сверьте версии пакетов из `package.json`, а не переписывайте код наугад.
 
 ## Global Constraints
 
@@ -30,6 +30,8 @@
 - Цели нажатия ≥ 48 dp; нижняя навигация 80 dp + системный отступ, индикатор 64×32.
 - Тексты интерфейса — на русском. Не-маршрутный код — вне `src/app/`.
 - Коммиты — Conventional Commits с описанием на русском, без строк `Co-Authored-By`.
+- **Модули `shared`:** модуль — папка `<сегмент>/<модуль>/` с `index.ts`; снаружи `@/shared/<сегмент>/<модуль>`, внутри `shared` — `../<модуль>`; импорт вглубь запрещён (задача 13).
+- **Внешние ключи SQLite включаются только после миграций** (`DatabaseGate`, `createTestDb`), иначе пересборка таблицы каскадно удалит данные.
 - Перед каждым коммитом: `npm test`, `npm run typecheck`, `npm run lint` — без ошибок (в задачах 1–3 `npm test` ещё не применим).
 
 ## Review Focus
@@ -45,51 +47,46 @@
 
 ## File Structure
 
-Итоговая структура после задачи 12. Пометка в скобках — в какой задаче файл появляется.
+Итоговая структура после задачи 13. Задачи 5–12 показывают код в раскладке, в которой он собирался (плоские `shared/lib` и `shared/db`), задача 13 раскладывает `shared` по модулям.
 
 ```
 app.json, package.json, tsconfig.json              # задача 1
-eslint.config.js (границы FSD — задача 4), .prettierrc, .prettierignore
+eslint.config.js (границы FSD — 4, модули shared — 13), .prettierrc, .prettierignore
 global.css, metro.config.js                        # тема Uniwind/HeroUI (2); metro + .sql (9)
 jest.config.js, jest.setup.ts                      # 2
-babel.config.js, drizzle.config.ts                 # 9
-drizzle/                                           # миграции, генерирует drizzle-kit (9)
-scripts/adb-connect.sh                             # подключение телефона по adb (уже в репозитории)
+babel.config.js, drizzle.config.ts, drizzle/       # 9
+scripts/adb-connect.sh                             # подключение телефона по adb (npm run adb)
 src/expo-types.d.ts, src/uniwind-types.d.ts        # типы Expo для чистого tsc (1); генерирует Metro (2)
-src/architecture.test.ts                           # тесты правил границ слоёв (4)
+src/architecture.test.ts                           # тесты правил границ слоёв и модулей (4, 13)
 
 src/app/                                           # слой app — только маршруты
-  _layout.tsx                                      # шрифты, провайдеры (2); + DatabaseGate (12)
-  (tabs)/_layout.tsx                               # Tabs из expo-router/js-tabs + BottomNav (3, 4)
-  (tabs)/index.tsx history.tsx reports.tsx more.tsx   # реэкспорт страниц (4)
+  _layout.tsx                                      # шрифты, провайдеры (2); DatabaseGate (12)
+  (tabs)/_layout.tsx, index.tsx history.tsx reports.tsx more.tsx   # Tabs + реэкспорт страниц (3, 4)
 
-src/application/                                   # запуск приложения
-  DatabaseGate.tsx index.ts                        # миграции + сид до рендера (12)
+src/application/                                   # запуск приложения (12)
+  DatabaseGate.tsx  index.ts                       # миграции → внешние ключи → сид → сплэш
 
 src/pages/{budget,history,reports,more}/           # экраны (4); budget и more наполняются в 12
   index.ts  ui/<Имя>Page.tsx
 
 src/widgets/
-  bottom-nav/    index.ts  ui/BottomNav.tsx BottomNav.test.ts        # (3 → перенос в 4)
-  budget-summary/ index.ts  model/useBudgetOverview.ts  ui/BudgetSummary.tsx   # (12)
+  bottom-nav/      index.ts  ui/BottomNav.tsx BottomNav.test.ts       # (3 → 4)
+  budget-summary/  index.ts  model/useBudgetOverview.ts  ui/BudgetSummary.tsx   # (12), заменится мозаикой
 
 src/entities/                                      # срезы не импортируют друг друга
   settings/     index.ts  model/settings.ts (+test)                  # (10)
   transaction/  index.ts  model/transactions.ts (+test)              # (10)
   account/      index.ts  model/balances.ts (+test, +demo.test)      # (10, 11)
-  budget/       index.ts  model/overview.ts (+test)                  # (11)
+  budget/       index.ts  model/overview.ts period-sql.ts (+tests)   # (11, 13)
 
-src/shared/
-  lib/    money.ts period.ts calc.ts carry.ts id.ts  (+ *.test.ts)   # (5–8, 9)
-  theme/  tokens.ts fonts.ts useTokens.ts (+tokens.test.ts)          # (2)
-  ui/     AppText.tsx Screen.tsx PlaceholderScreen.tsx               # (2, 3)
-  db/     schema.ts types.ts client.ts test-db.ts seed.ts (+test)    # (9)
-          test-fixtures.ts                                           # (10)
-          demo.ts                                                    # (11)
-          useDataVersion.ts                                          # (12)
+src/shared/                                        # сегмент / модуль-папка / index.ts + файлы + тесты рядом
+  lib/    calc/ carry/ id/ money/ period/                            # (5–8, 9)
+  theme/  fonts/ tokens/ useTokens/                                  # (2)
+  ui/     AppText/ PlaceholderScreen/ Screen/                        # (2, 3)
+  db/     schema/ types/ client/ seed/ (seed.ts demo.ts) testing/ (test-db.ts test-fixtures.ts) useDataVersion/   # (9–12, 13)
 ```
 
-Границы: `shared/lib` ничего не знает о базе и React; `shared/db` знает схему и Drizzle, но не предметные срезы; `entities/*` — запросы поверх `Db`, каждый срез независим (настройки в сводку приходят параметром); `widgets/budget-summary` склеивает `settings` и `budget`; `application` запускает базу и сид. Тесты запросов используют `createTestDb()` (better-sqlite3), приложение — `db` из `src/shared/db/client.ts` (expo-sqlite).
+Границы: `shared/lib` ничего не знает о базе и React; `shared/db` знает схему и Drizzle, но не предметные срезы; `entities/*` — запросы поверх `Db`, каждый срез независим (настройки в сводку приходят параметром); `widgets/budget-summary` склеивает `settings` и `budget`; `application` запускает базу и сид. Тесты запросов используют `createTestDb()` (better-sqlite3), приложение — `db` из `@/shared/db/client` (expo-sqlite).
 
 ---
 
@@ -4256,7 +4253,7 @@ npm run lint
 npx expo export --platform android --output-dir dist
 ```
 
-Expected: `Test Suites: 12 passed`, `Tests: 220 passed`; typecheck и lint без ошибок (lint заодно проверяет границы слоёв и циклы); `› android bundles (1):`. Если `expo export` жалуется на путь из чужой папки, добавить `--clear`.
+Expected: `Test Suites: 13 passed`, `Tests: 220 passed`; typecheck и lint без ошибок (lint заодно проверяет границы слоёв и циклы); `› android bundles (1):`. Если `expo export` жалуется на путь из чужой папки, добавить `--clear`.
 
 - [ ] **Step 6: Проверка на телефоне**
 
@@ -4279,3 +4276,754 @@ npm start
 git add -A
 git commit -m "feat: база в приложении и страница «Бюджет» с демо-данными"
 ```
+
+---
+
+### Task 13: Правки по итогам финального ревью и раскладка `shared` по модулям
+
+Финальное ревью ветки вынесло вердикт «готово с правками», а владелец проекта потребовал разложить `src/shared/db` и `src/shared/lib` по подпапкам (плоские папки тяжело читать). Эта задача собирает всё в одну волну правок. Код задач 5–12 выше показан в раскладке, в которой он собирался; после этой задачи структура — как в разделе File Structure.
+
+**Правила раскладки `shared`:** сегмент (`lib`, `db`, `theme`, `ui`) делится на модули-папки `<сегмент>/<модуль>/` с `index.ts` (публичный API) и файлом/файлами модуля рядом с тестами. Снаружи модуль импортируется как `@/shared/<сегмент>/<модуль>`, внутри `shared` соседний — как `../<модуль>`; импорт вглубь запрещён линтом. Модуль `db/seed` содержит `seed.ts` и `demo.ts`, модуль `db/testing` — `test-db.ts` и `test-fixtures.ts`; поэтому внешние импорты `@/shared/db/demo`, `/test-db`, `/test-fixtures` меняются на `@/shared/db/seed` и `@/shared/db/testing`.
+
+**Files:**
+- Move: все файлы `src/shared/{lib,theme,ui,db}/*` в папки модулей (делает скрипт, шаг 1)
+- Create: `src/shared/**/<модуль>/index.ts` (создаёт скрипт), `src/shared/db/testing/test-db.test.ts`, `src/entities/budget/model/period-sql.ts`, `src/entities/budget/model/period-sql.test.ts`
+- Modify: `eslint.config.js`, `src/architecture.test.ts`, `.prettierignore`, `AGENTS.md`, `drizzle.config.ts` (скрипт), `package.json` (`eslint-plugin-import`), `src/shared/db/client/client.ts`, `src/shared/db/testing/test-db.ts`, `src/application/DatabaseGate.tsx`, `src/app/_layout.tsx`, `src/entities/budget/model/overview.ts`, `src/pages/more/ui/MorePage.tsx`
+
+**Что закрывает ревью:** (Important) внешние ключи включались до миграций — первая же пересборка таблицы могла молча удалить данные через каскад; (из ревью) тест циклических зависимостей, пустой сплэш между шрифтами и базой, демо-кнопка без подтверждения, `eslint-plugin-import` не был прямой зависимостью, проверка SQL-двойника `periodOf` только на двух датах, дрейф документации. Не входят: проверка на телефоне (Step 6 задачи 12 и шаги 10–11 задачи 3 делает человек), вёрстка заголовка при крупном шрифте и полуночное обновление (временный экран заменит мозаика фазы 2).
+
+**Interfaces:**
+- Consumes: всё из задач 1–12 по старым путям. Публичные пути после задачи: `@/shared/lib/{calc,carry,id,money,period}`, `@/shared/theme/{fonts,tokens,useTokens}`, `@/shared/ui/{AppText,PlaceholderScreen,Screen}`, `@/shared/db/{client,schema,seed,testing,types,useDataVersion}` — экспортируемые имена не меняются, только `seedDemo` теперь из `@/shared/db/seed`, а `createTestDb`, `seededIds`, `insertTestTransaction` из `@/shared/db/testing`.
+- Produces: `periodOfSql(date: SQLWrapper | string, startDay: number): SQL<string>` (`entities/budget/model/period-sql.ts`, внутренний для среза `budget`).
+
+- [ ] **Step 1: Перенести `shared` в модули-папки.** Сохранить скрипт ВНЕ репозитория (в папку для временных файлов сессии), запустить из корня репозитория, затем удалить. Он делает `git mv`, пишет `index.ts`, правит относительные и внешние импорты, объединяет повторные импорты одного модуля и обновляет путь схемы в `drizzle.config.ts`:
+
+```python
+#!/usr/bin/env python3
+"""Одноразовый перенос src/shared в подпапки по модулям (FSD: модуль = папка с index.ts). Запускать из корня репозитория."""
+import pathlib
+import re
+import subprocess
+
+ROOT = pathlib.Path('.')
+SHARED = ROOT / 'src' / 'shared'
+
+# модуль -> файлы, которые в нём лежат (имена в старой плоской папке)
+MODULES = {
+    'lib': {
+        'calc': ['calc.ts', 'calc.test.ts'],
+        'carry': ['carry.ts', 'carry.test.ts'],
+        'id': ['id.ts'],
+        'money': ['money.ts', 'money.test.ts'],
+        'period': ['period.ts', 'period.test.ts'],
+    },
+    'theme': {
+        'fonts': ['fonts.ts'],
+        'tokens': ['tokens.ts', 'tokens.test.ts'],
+        'useTokens': ['useTokens.ts'],
+    },
+    'ui': {
+        'AppText': ['AppText.tsx'],
+        'PlaceholderScreen': ['PlaceholderScreen.tsx'],
+        'Screen': ['Screen.tsx'],
+    },
+    'db': {
+        'schema': ['schema.ts'],
+        'types': ['types.ts'],
+        'client': ['client.ts'],
+        'seed': ['seed.ts', 'seed.test.ts', 'demo.ts'],
+        'testing': ['test-db.ts', 'test-fixtures.ts'],
+        'useDataVersion': ['useDataVersion.ts'],
+    },
+}
+
+# содержимое index.ts каждого модуля
+INDEX_EXPORTS = {
+    ('seed',): ['./seed', './demo'],
+    ('testing',): ['./test-db', './test-fixtures'],
+}
+
+
+def git_mv(src: pathlib.Path, dst: pathlib.Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'mv', str(src), str(dst)], check=True)
+
+
+def main() -> None:
+    # 1. перенос файлов и index.ts
+    for segment, modules in MODULES.items():
+        for module, files in modules.items():
+            for name in files:
+                git_mv(SHARED / segment / name, SHARED / segment / module / name)
+            exports = INDEX_EXPORTS.get((module,)) or [f'./{module}']
+            index = SHARED / segment / module / 'index.ts'
+            index.write_text(''.join(f"export * from '{target}';\n" for target in exports), encoding='utf-8')
+
+    # 2. импорты внутри модулей shared: соседние модули теперь через ../<модуль>
+    inner = {
+        'src/shared/lib/calc/calc.ts': [("'./money'", "'../money'")],
+        'src/shared/lib/carry/carry.ts': [("'./money'", "'../money'"), ("'./period'", "'../period'")],
+        'src/shared/theme/useTokens/useTokens.ts': [("'./tokens'", "'../tokens'")],
+        'src/shared/ui/PlaceholderScreen/PlaceholderScreen.tsx': [("'./AppText'", "'../AppText'"), ("'./Screen'", "'../Screen'")],
+        'src/shared/db/types/types.ts': [("'./schema'", "'../schema'")],
+        'src/shared/db/client/client.ts': [("'./schema'", "'../schema'"), ("'./types'", "'../types'")],
+        'src/shared/db/seed/seed.ts': [("'./schema'", "'../schema'"), ("'./types'", "'../types'")],
+        'src/shared/db/seed/demo.ts': [("'./schema'", "'../schema'"), ("'./types'", "'../types'")],
+        'src/shared/db/seed/seed.test.ts': [("'./schema'", "'../schema'"), ("'./test-db'", "'../testing'")],
+        'src/shared/db/testing/test-db.ts': [
+            ("'./schema'", "'../schema'"),
+            ("'./types'", "'../types'"),
+            ("'../../../drizzle'", "'../../../../drizzle'"),
+        ],
+        'src/shared/db/testing/test-fixtures.ts': [
+            ("'./schema'", "'../schema'"),
+            ("'./seed'", "'../seed'"),
+            ("'./types'", "'../types'"),
+        ],
+        # тест токенов читает global.css из корня репозитория: путь стал на уровень длиннее
+        'src/shared/theme/tokens/tokens.test.ts': [("'../../../global.css'", "'../../../../global.css'")],
+    }
+    for path, pairs in inner.items():
+        p = ROOT / path
+        text = p.read_text(encoding='utf-8')
+        for old, new in pairs:
+            if old not in text:
+                raise SystemExit(f'{path}: не нашёл {old}')
+            text = text.replace(old, new)
+        p.write_text(text, encoding='utf-8')
+
+    # 3. импорты снаружи: demo и test-* переехали в seed и testing
+    outer = [('@/shared/db/demo', '@/shared/db/seed'), ('@/shared/db/test-db', '@/shared/db/testing'), ('@/shared/db/test-fixtures', '@/shared/db/testing')]
+    for p in (ROOT / 'src').rglob('*.ts*'):
+        if SHARED in p.parents and p.name == 'index.ts':
+            continue
+        text = p.read_text(encoding='utf-8')
+        new = text
+        for old, repl in outer:
+            new = new.replace(f"'{old}'", f"'{repl}'")
+        if new != text:
+            p.write_text(new, encoding='utf-8')
+
+    # 4. объединить повторяющиеся импорты одного модуля (import/no-duplicates)
+    pattern = re.compile(r"^import \{([^}]*)\} from '(@/shared/db/(?:seed|testing))';\n", re.M)
+    for p in (ROOT / 'src').rglob('*.ts*'):
+        text = p.read_text(encoding='utf-8')
+        found = pattern.findall(text)
+        by_module = {}
+        for names, module in found:
+            by_module.setdefault(module, []).extend(n.strip() for n in names.split(',') if n.strip())
+        merged = text
+        for module, names in by_module.items():
+            if len([1 for _, m in found if m == module]) < 2:
+                continue
+            first = True
+
+            def repl(m, module=module, names=names):
+                nonlocal first
+                if m.group(2) != module:
+                    return m.group(0)
+                if first:
+                    first = False
+                    return "import { %s } from '%s';\n" % (', '.join(sorted(set(names))), module)
+                return ''
+
+            merged = pattern.sub(repl, merged)
+        if merged != text:
+            p.write_text(merged, encoding='utf-8')
+
+    # 5. конфиг drizzle-kit
+    cfg = ROOT / 'drizzle.config.ts'
+    cfg.write_text(cfg.read_text(encoding='utf-8').replace('./src/shared/db/schema.ts', './src/shared/db/schema/schema.ts'), encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()
+```
+
+```bash
+python3 -I /путь/к/restructure_shared.py
+npx prettier --write "src/**/*.{ts,tsx}" drizzle.config.ts
+git status --short   # переносы — R, новые index.ts — ??
+```
+
+- [ ] **Step 2: Проверить, что после переноса всё по-прежнему работает**
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+```
+
+Expected: `Tests: 220 passed` (13 наборов); typecheck и lint без ошибок. Если упал тест токенов — в `tokens.test.ts` путь к `global.css` должен стать `'../../../../global.css'` (скрипт это делает). Если упал `test-db` — путь к миграциям `'../../../../drizzle'`.
+
+- [ ] **Step 3: Коммит переноса**
+
+```bash
+git add -A
+git commit -m "refactor: shared разложен по модулям-папкам с публичным index.ts"
+```
+
+- [ ] **Step 4: Тесты границ модулей и правила линтера (TDD).** Сначала заменить `src/architecture.test.ts` (в нём 5 новых случаев: модуль shared только через `index.ts` по алиасу и относительным путём, цикл `money ↔ calc`, `entities → entities`, `application → app`; у случаев со `shared/ui/Screen` обновлены пути под папки):
+
+```ts
+/** @jest-environment node */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+
+/**
+ * Границы FSD проверяет ESLint (eslint.config.js). Этот тест гарантирует, что правила действительно срабатывают:
+ * иначе поломанный конфиг тихо пропустил бы любые нарушения. ESLint запускается отдельным процессом, потому что
+ * его конфиг грузится через dynamic import, который Jest без флагов не поддерживает. Проверяемый код подставляется
+ * через stdin вместо содержимого реального файла: для несуществующего файла import/no-cycle падает.
+ */
+const root = path.join(__dirname, '..');
+const eslintBin = path.join(root, 'node_modules/eslint/bin/eslint.js');
+
+jest.setTimeout(60_000);
+
+async function rules(file: string, code: string): Promise<string[]> {
+  const run = spawnSync(
+    process.execPath,
+    [eslintBin, '--stdin', '--stdin-filename', path.join(root, file), '--format', 'json'],
+    { cwd: root, input: code, encoding: 'utf8', timeout: 50_000 },
+  );
+  if (run.error || !run.stdout) throw new Error(`ESLint не отработал: ${run.error?.message ?? run.stderr}`);
+  const [result] = JSON.parse(run.stdout) as { messages: { ruleId: string | null }[] }[];
+  if (!result) throw new Error('ESLint не вернул результат: файл попал под ignores?');
+  return result.messages.map((m) => m.ruleId ?? 'parse-error');
+}
+
+describe('границы слоёв FSD', () => {
+  it('нижний слой не импортирует верхний (shared → pages)', async () => {
+    expect(await rules('src/shared/ui/Screen/Screen.tsx', "import '@/pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('виджет не импортирует страницу (widgets → pages)', async () => {
+    expect(await rules('src/widgets/bottom-nav/index.ts', "import '@/pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('срез не импортирует соседний срез своего слоя (pages/history → pages/budget)', async () => {
+    expect(await rules('src/pages/history/index.ts', "import '@/pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('обход через относительный путь тоже ловится', async () => {
+    expect(await rules('src/shared/ui/Screen/Screen.tsx', "import '../../../pages/budget';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('внутрь среза другого слоя — только через index.ts', async () => {
+    expect(await rules('src/app/(tabs)/index.tsx', "import '@/pages/budget/ui/BudgetPage';\n")).toContain(
+      'no-restricted-imports',
+    );
+  });
+
+  it('внутрь среза относительным путём тоже нельзя', async () => {
+    expect(await rules('src/app/(tabs)/index.tsx', "import '../../pages/budget/ui/BudgetPage';\n")).toContain(
+      'no-restricted-imports',
+    );
+  });
+
+  it('модуль shared — только через index.ts (алиас)', async () => {
+    expect(await rules('src/entities/settings/index.ts', "import '@/shared/lib/money/money';\n")).toContain(
+      'no-restricted-imports',
+    );
+  });
+
+  it('внутри shared соседний модуль — через "../<модуль>", не вглубь', async () => {
+    expect(await rules('src/shared/lib/carry/carry.ts', "import '../money/money';\n")).toContain(
+      'no-restricted-imports',
+    );
+  });
+
+  it('циклическая зависимость ловится (money ↔ calc)', async () => {
+    expect(
+      await rules(
+        'src/shared/lib/money/money.ts',
+        "import { evaluateExpression } from '../calc';\nexport const z = evaluateExpression;\n",
+      ),
+    ).toContain('import/no-cycle');
+  });
+
+  it('срез entities не импортирует соседний срез entities', async () => {
+    expect(await rules('src/entities/account/index.ts', "import '@/entities/settings';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('слой application не импортирует app', async () => {
+    expect(await rules('src/application/index.ts', "import '@/app/_layout';\n")).toContain(
+      'import/no-restricted-paths',
+    );
+  });
+
+  it('допустимые импорты проходят: app → pages, pages → widgets, widgets → shared', async () => {
+    expect(
+      await rules('src/app/(tabs)/index.tsx', "export { BudgetPage as default } from '@/pages/budget';\n"),
+    ).toEqual([]);
+    expect(await rules('src/pages/history/index.ts', "export { BottomNav } from '@/widgets/bottom-nav';\n")).toEqual(
+      [],
+    );
+    expect(await rules('src/widgets/bottom-nav/index.ts', "export { layout } from '@/shared/theme/tokens';\n")).toEqual(
+      [],
+    );
+    expect(await rules('src/shared/lib/carry/carry.ts', "export * from '../money';\n")).toEqual([]);
+  });
+});
+```
+
+Запустить: `npx jest src/architecture`. Expected: FAIL — 2 из 12 (оба новых случая про импорт вглубь модуля `shared`: правил ещё нет); остальные проходят, потому что проверяют уже действующие правила.
+
+- [ ] **Step 5: Правила в ESLint** — заменить `eslint.config.js` целиком (добавлены правила `SHARED_MODULE_PUBLIC_API` и `SHARED_SIBLING_PUBLIC_API`; область действия расширена до `{js,jsx,ts,tsx}`):
+
+```js
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { defineConfig } = require('eslint/config');
+const expoConfig = require('eslint-config-expo/flat');
+const eslintPluginPrettierRecommended = require('eslint-plugin-prettier/recommended');
+
+/**
+ * Feature-Sliced Design. Слои сверху вниз: слой импортирует только нижележащие.
+ *   app         — маршруты Expo Router (src/app); тонкие реэкспорты страниц
+ *   application — запуск приложения: провайдеры, миграции (это FSD-слой «app»; src/app занят роутером)
+ *   pages → widgets → features → entities → shared
+ * Срезы одного слоя (pages/*, widgets/*, features/*, entities/*) друг друга не импортируют.
+ * Срез открывает наружу только index.ts; так же и модуль shared (папка с index.ts). Циклы запрещены.
+ */
+const LAYERS = ['app', 'application', 'pages', 'widgets', 'features', 'entities', 'shared'];
+const SLICED_LAYERS = ['pages', 'widgets', 'features', 'entities'];
+
+const slicesOf = (layer) => {
+  const dir = path.join(__dirname, 'src', layer);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+};
+
+const zones = [];
+LAYERS.forEach((layer, index) => {
+  for (const upper of LAYERS.slice(0, index)) {
+    zones.push({
+      target: `./src/${layer}`,
+      from: `./src/${upper}`,
+      message: `FSD: слой «${layer}» не может импортировать вышележащий слой «${upper}».`,
+    });
+  }
+});
+for (const layer of SLICED_LAYERS) {
+  for (const slice of slicesOf(layer)) {
+    zones.push({
+      target: `./src/${layer}/${slice}`,
+      from: `./src/${layer}`,
+      except: [`./${slice}`],
+      message: `FSD: срез «${layer}/${slice}» не может импортировать другие срезы слоя «${layer}».`,
+    });
+  }
+}
+
+const SLICE_PUBLIC_API = {
+  group: SLICED_LAYERS.flatMap((layer) => [`@/${layer}/*/*`, `**/${layer}/*/*`]),
+  message: 'FSD: импортируйте срез через его публичный API (index.ts), а не вглубь.',
+};
+// shared делится на сегменты (lib, db, theme, ui), сегмент — на модули-папки: @/shared/<сегмент>/<модуль>.
+const SHARED_MODULE_PUBLIC_API = {
+  group: ['@/shared/*/*/*', '**/shared/*/*/*'],
+  message: 'FSD: модуль shared импортируется через его index.ts (@/shared/<сегмент>/<модуль>), а не вглубь.',
+};
+// Внутри shared соседний модуль подключается как '../<модуль>', а не '../<модуль>/<файл>'.
+const SHARED_SIBLING_PUBLIC_API = {
+  group: ['../*/*'],
+  message: 'FSD: соседний модуль shared подключайте через его index.ts: "../<модуль>".',
+};
+
+module.exports = defineConfig([
+  expoConfig,
+  eslintPluginPrettierRecommended,
+  {
+    files: ['src/**/*.{js,jsx,ts,tsx}'],
+    rules: {
+      'import/no-restricted-paths': ['error', { zones }],
+      'import/no-cycle': ['error', { maxDepth: Infinity }],
+      'no-restricted-imports': ['error', { patterns: [SLICE_PUBLIC_API, SHARED_MODULE_PUBLIC_API] }],
+    },
+  },
+  {
+    // позже в списке — переопределяет правило целиком, поэтому правила для всех файлов повторены
+    files: ['src/shared/**/*.{js,jsx,ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [SLICE_PUBLIC_API, SHARED_MODULE_PUBLIC_API, SHARED_SIBLING_PUBLIC_API] },
+      ],
+    },
+  },
+  {
+    ignores: ['dist/*', 'drizzle/*', 'src/uniwind-types.d.ts'],
+  },
+]);
+```
+
+`.prettierignore` — заменить целиком (добавлен `tsconfig.json`: его массивы в одну строку Prettier не принимает):
+
+```
+dist/
+drizzle/
+assets/
+package-lock.json
+src/uniwind-types.d.ts
+*.md
+tsconfig.json
+```
+
+Прямая зависимость, на имена правил которой опираются границы:
+
+```bash
+npx expo install eslint-plugin-import --dev
+```
+
+В конец `AGENTS.md` добавить четыре пункта к разделу «Architecture (Feature-Sliced Design)»:
+
+```md
+- `shared` делится на сегменты (`lib`, `db`, `theme`, `ui`), сегмент — на модули-папки `<сегмент>/<модуль>/` с `index.ts`. Снаружи модуль импортируется как `@/shared/<сегмент>/<модуль>`, внутри `shared` соседний — как `../<модуль>`; импорт вглубь (`.../money/money`) запрещён линтом. Тесты лежат рядом с кодом.
+- Внутри своего среза импортируйте относительными путями (`../model/x`): алиас вглубь среза запрещён даже для собственного среза.
+- Миграции Drizzle идут в транзакции, где SQLite игнорирует `foreign_keys = OFF`, а пересборка таблицы (`DROP TABLE`) при включённых ключах каскадно удаляет данные. Поэтому внешние ключи включаются только после миграций (`DatabaseGate`, `createTestDb`) — не переносите `PRAGMA foreign_keys = ON` в `client.ts`.
+- Округление до копеек — только через `src/shared/lib/money`; другие модули могут считать в float, но результат всегда проходит `roundToKopecks`.
+```
+
+Запустить: `npx jest src/architecture` → Expected: PASS — 12 тестов (около 15 секунд). Затем `npm run lint` и `npm run typecheck` — без ошибок.
+
+- [ ] **Step 6: Коммит**
+
+```bash
+npm test   # Expected: Tests: 225 passed
+git add -A
+git commit -m "feat: линтер проверяет публичный API модулей shared, циклы и границы слоёв"
+```
+
+- [ ] **Step 7: Внешние ключи — после миграций, сплэш — после готовности базы.** Миграции Drizzle идут в транзакции, где SQLite игнорирует `PRAGMA foreign_keys = OFF`; пересборка таблицы (`CREATE __new; INSERT…SELECT; DROP TABLE; RENAME`) при включённых ключах каскадно удаляет строки зависимых таблиц или обрывает миграцию. Поэтому ключи включаются только после миграций.
+
+`src/shared/db/client/client.ts`:
+
+```ts
+import { drizzle } from 'drizzle-orm/expo-sqlite';
+import { openDatabaseSync } from 'expo-sqlite';
+
+import * as schema from '../schema';
+import type { Db } from '../types';
+
+/**
+ * Файл базы приложения. enableChangeListener нужен для useDataVersion.
+ * Внешние ключи здесь НЕ включаются: их включает DatabaseGate после миграций (см. комментарий там).
+ */
+export const expoDb = openDatabaseSync('monety.db', { enableChangeListener: true });
+
+/** Типизированный expo-клиент — нужен useMigrations. */
+export const expoDrizzle = drizzle(expoDb, { schema });
+
+/** Клиент для запросов: тот же тип Db, что у тестовой базы. */
+export const db: Db = expoDrizzle;
+```
+
+`src/shared/db/testing/test-db.ts` (так же: сначала `migrate`, потом `pragma`):
+
+```ts
+import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import path from 'node:path';
+
+import * as schema from '../schema';
+import type { Db } from '../types';
+
+/** Чистая база в памяти с теми же миграциями, что в приложении. Только для Jest. */
+export function createTestDb(): Db {
+  const sqlite = new Database(':memory:');
+  const db = drizzle(sqlite, { schema });
+  migrate(db, { migrationsFolder: path.join(__dirname, '../../../../drizzle') });
+  // Как в приложении: внешние ключи включаются после миграций, иначе пересборка таблицы (DROP TABLE) удалила бы данные каскадом.
+  sqlite.pragma('foreign_keys = ON');
+  return db;
+}
+```
+
+Тест гарантий схемы `src/shared/db/testing/test-db.test.ts` (внешние ключи включены и CHECK суммы работает):
+
+```ts
+import { accounts, transactions } from '../schema';
+import { createTestDb } from './test-db';
+
+describe('createTestDb: гарантии схемы', () => {
+  it('внешние ключи включены: операция с неизвестным счётом отклоняется', () => {
+    const db = createTestDb();
+    expect(() =>
+      db
+        .insert(transactions)
+        .values({ id: 't1', type: 'expense', amount: 100, fromAccountId: 'нет-такого', date: '2026-10-15' })
+        .run(),
+    ).toThrow();
+  });
+
+  it('CHECK: сумма операции должна быть положительной', () => {
+    const db = createTestDb();
+    db.insert(accounts)
+      .values({ id: 'a1', name: 'Основная', type: 'card', icon: 'credit-card', color: 'violet' })
+      .run();
+    expect(() =>
+      db
+        .insert(transactions)
+        .values({ id: 't1', type: 'expense', amount: 0, fromAccountId: 'a1', date: '2026-10-15' })
+        .run(),
+    ).toThrow();
+  });
+});
+```
+
+`src/application/DatabaseGate.tsx` (ключи включаются после `useMigrations`, сплэш скрывается, когда база готова или показана ошибка):
+
+```tsx
+import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import * as SplashScreen from 'expo-splash-screen';
+import { type ReactNode, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { db, expoDb, expoDrizzle } from '@/shared/db/client';
+import { seedDefaults } from '@/shared/db/seed';
+import { AppText } from '@/shared/ui/AppText';
+import { Screen } from '@/shared/ui/Screen';
+
+import migrations from '../../drizzle/migrations';
+
+/**
+ * Применяет миграции и сид; до готовности ничего не рендерит (сплэш остаётся), при ошибке показывает её.
+ * Внешние ключи включаются только после миграций: миграции идут в транзакции, где SQLite игнорирует
+ * `foreign_keys = OFF`, а пересборка таблицы (DROP TABLE) при включённых ключах каскадно удаляет связанные строки.
+ */
+export function DatabaseGate({ children }: { children: ReactNode }) {
+  const { success, error } = useMigrations(expoDrizzle, migrations);
+  const [ready, setReady] = useState(false);
+  const [seedError, setSeedError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!success) return;
+    const fail = (e: unknown) => setSeedError(e instanceof Error ? e : new Error(String(e)));
+    try {
+      expoDb.execSync('PRAGMA foreign_keys = ON;');
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    seedDefaults(db).then(() => setReady(true), fail);
+  }, [success]);
+
+  const failure = error ?? seedError;
+  useEffect(() => {
+    if (ready || failure) SplashScreen.hide();
+  }, [ready, failure]);
+  if (failure) {
+    return (
+      <Screen>
+        <View style={styles.error}>
+          <AppText variant="titleApp">Не удалось открыть базу</AppText>
+          <AppText variant="caption">{failure.message}</AppText>
+        </View>
+      </Screen>
+    );
+  }
+  if (!ready) return null;
+  return children;
+}
+
+const styles = StyleSheet.create({ error: { padding: 20, gap: 8 } });
+```
+
+`src/app/_layout.tsx` (сплэш теперь скрывает `DatabaseGate`):
+
+```tsx
+import '../../global.css';
+
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { HeroUINativeProvider } from 'heroui-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+import { DatabaseGate } from '@/application';
+import { fontAssets } from '@/shared/theme/fonts';
+
+SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  // Сплэш скрывает DatabaseGate, когда база готова (или показал ошибку).
+  if (!fontsLoaded && fontError === null) return null;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <HeroUINativeProvider>
+        <StatusBar style="auto" />
+        <DatabaseGate>
+          <Stack screenOptions={{ headerShown: false }} />
+        </DatabaseGate>
+      </HeroUINativeProvider>
+    </GestureHandlerRootView>
+  );
+}
+```
+
+Запустить: `npx jest src/shared/db` → Expected: PASS (`seed` 4 + `test-db` 2); затем `npm test` → `Tests: 227 passed`.
+
+- [ ] **Step 8: Коммит**
+
+```bash
+git add -A
+git commit -m "fix: внешние ключи включаются после миграций, сплэш скрывается после готовности базы"
+```
+
+- [ ] **Step 9: SQL-двойник `periodOf` и его проверка на двух годах.** Помощник `src/entities/budget/model/period-sql.ts`:
+
+```ts
+import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
+
+/**
+ * Период 'YYYY-MM' для даты 'YYYY-MM-DD' при начале месяца startDay (1–28) — SQL-двойник periodOf().
+ * Сдвиг назад на (startDay − 1) дней: дата до начала периода попадает в предыдущий месяц.
+ */
+export function periodOfSql(date: SQLWrapper | string, startDay: number): SQL<string> {
+  return sql<string>`strftime('%Y-%m', ${date}, ${`-${startDay - 1} days`})`;
+}
+```
+
+Тест `src/entities/budget/model/period-sql.test.ts` сверяет `strftime` и `periodOf` для каждого дня 2027–2028 (с високосным февралём) и каждого `startDay` 1–28:
+
+```ts
+import { sql } from 'drizzle-orm';
+
+import { createTestDb } from '@/shared/db/testing';
+import { addDays, periodOf } from '@/shared/lib/period';
+
+import { periodOfSql } from './period-sql';
+
+describe('periodOfSql совпадает с periodOf', () => {
+  it('для каждого дня 2027–2028 (включая високосный февраль) и каждого начала месяца 1–28', () => {
+    const db = createTestDb();
+    const mismatches: string[] = [];
+    for (let startDay = 1; startDay <= 28; startDay += 1) {
+      for (let date = '2027-01-01'; date <= '2028-12-31'; date = addDays(date, 1)) {
+        const row = db.get<{ p: string }>(sql`select ${periodOfSql(date, startDay)} as p`);
+        if (row.p !== periodOf(date, startDay))
+          mismatches.push(`${date} / ${startDay}: ${row.p} ≠ ${periodOf(date, startDay)}`);
+      }
+    }
+    expect(mismatches).toEqual([]);
+  });
+});
+```
+
+В `src/entities/budget/model/overview.ts` два изменения: добавить после импортов `import { periodOfSql } from './period-sql';` (отдельным блоком после `@/…`-импортов) и заменить строку
+
+```ts
+  const periodOfDate = sql<string>`strftime('%Y-%m', ${transactions.date}, ${`-${startDay - 1} days`})`;
+```
+
+на
+
+```ts
+  const periodOfDate = periodOfSql(transactions.date, startDay);
+```
+
+После этого `sql` всё ещё используется в файле (`sum(...)`), импорт `sql` из `drizzle-orm` остаётся. Запустить: `npx jest src/entities/budget` → Expected: PASS (`overview` 19 + `period-sql` 1; несколько секунд). Затем `npm test` → `Tests: 228 passed`.
+
+- [ ] **Step 10: Коммит**
+
+```bash
+git add -A
+git commit -m "refactor: periodOfSql и проверка совпадения с periodOf на двух годах"
+```
+
+- [ ] **Step 11: Демо-кнопка с подтверждением.** До фазы 2 здесь ничего нельзя потерять, но после неё приложение с этой кнопкой станет рабочим. `src/pages/more/ui/MorePage.tsx` — заменить целиком (диалог подтверждения, кнопка недоступна, пока идёт загрузка):
+
+```tsx
+import { router } from 'expo-router';
+import { Button } from 'heroui-native';
+import { useState } from 'react';
+import { Alert } from 'react-native';
+
+import { db } from '@/shared/db/client';
+import { seedDemo } from '@/shared/db/seed';
+import { toDateKey } from '@/shared/lib/period';
+import { useTokens } from '@/shared/theme/useTokens';
+import { AppText } from '@/shared/ui/AppText';
+import { PlaceholderScreen } from '@/shared/ui/PlaceholderScreen';
+
+export function MorePage() {
+  const t = useTokens();
+  const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadDemo = async () => {
+    setBusy(true);
+    setStatus('Загружаю…');
+    try {
+      await seedDemo(db, toDateKey(new Date()));
+      setStatus(null);
+      router.navigate('/');
+    } catch (e) {
+      setStatus(`Ошибка: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDemo = () =>
+    Alert.alert(
+      'Загрузить демо-данные?',
+      'Все операции будут удалены, лимиты и перенос — заменены данными из макета.',
+      [
+        { text: 'Отмена', style: 'cancel' },
+        { text: 'Загрузить', style: 'destructive', onPress: loadDemo },
+      ],
+    );
+
+  return (
+    <PlaceholderScreen title="Ещё" hint="Счета, категории и настройки появятся в следующих фазах.">
+      {__DEV__ && (
+        <>
+          <Button variant="secondary" isDisabled={busy} onPress={confirmDemo}>
+            <Button.Label>Загрузить демо-данные</Button.Label>
+          </Button>
+          <AppText variant="caption" color={t.inkSecondary}>
+            {status ?? 'Стирает операции и заполняет месяц данными из макета.'}
+          </AppText>
+        </>
+      )}
+    </PlaceholderScreen>
+  );
+}
+```
+
+- [ ] **Step 12: Финальные проверки и коммит**
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+npx expo export --clear --platform android --output-dir dist
+```
+
+Expected: `Test Suites: 15 passed`, `Tests: 228 passed`; typecheck и lint без ошибок; `› android bundles (1):`.
+
+```bash
+git add -A
+git commit -m "fix: демо-данные загружаются только после подтверждения"
+```
+

@@ -89,7 +89,7 @@ Dev-сборка ставится на Android-телефон. Приложен�
 
 ## 3. Проверено прототипом
 
-Весь код плана прогнан в отдельной копии проекта: 220 тестов, `tsc` без ошибок, `expo lint` без замечаний, `expo export --platform android` собирает бандл. Отдельно проверено промежуточное состояние после задачи 3. По пути выяснилось:
+Весь код плана прогнан в отдельной копии проекта: 228 тестов, `tsc` без ошибок, `expo lint` без замечаний, `expo export --platform android` собирает бандл. Отдельно проверено промежуточное состояние после задачи 3. По пути выяснилось:
 - Jest: пресет `jest-expo`. С `jest-expo/android` без `babel.config.js` Jest падает на flow-синтаксисе RN. Алиас `@/` jest-expo берёт из `tsconfig.json` сам.
 - `lucide-react-native` в Jest берёт `.mjs`-сборку, которую трансформер не обрабатывает. Нужен `moduleNameMapper` на `dist/cjs`.
 - `babel.config.js` (плагин `inline-import` для `.sql`-миграций) требует `babel-preset-expo` в devDependencies: в SDK 57 он лежит внутри `expo/node_modules`.
