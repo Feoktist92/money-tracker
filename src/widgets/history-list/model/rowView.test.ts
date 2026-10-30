@@ -2,7 +2,7 @@ import type { HistoryRow } from '@/entities/transaction';
 
 import { dayTotalText, rowView } from './rowView';
 
-const NB = ' ';
+const NB = '\u00A0';
 const MINUS = '−';
 const TODAY = '2026-10-30';
 
