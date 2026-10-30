@@ -31,19 +31,25 @@ export interface AmountSheetProps {
   recent: readonly Kopecks[];
   /** Плитка категории над шторкой («поднята»), по введённой сумме показывает приращение. */
   preview?: (amount: Kopecks | null) => ReactNode;
-  /** Нажата кнопка «Записать»: страница пишет операцию в базу. */
+  /** Нажата кнопка «Записать» или «Сохранить»: страница пишет операцию в базу. */
   onRecord: (draft: EntryDraft) => void;
+  /**
+   * Чья это шторка. Вкладки смонтированы одновременно и читают одно хранилище, поэтому каждая шторка показывается только
+   * для своего вида сессии: 'record' — новая запись (главный экран), 'edit' — правка операции (история).
+   */
+  mode?: 'record' | 'edit';
 }
 
 /**
  * Шторка ввода суммы (C · Быстрый ввод): контекст и день, выражение и крупная сумма, «Останется», недавние суммы,
  * комментарий, своя клавиатура, кнопка «Записать». Открывается и закрывается через useEntryStore.
  */
-export function AmountSheet(props: AmountSheetProps) {
+export function AmountSheet({ mode = 'record', ...props }: AmountSheetProps) {
   const session = useEntryStore((state) => state.session);
+  const editing = useEntryStore((state) => state.edit !== null);
   const close = useEntryStore((state) => state.close);
   // Modal рисуется поверх всего, включая нижнюю навигацию, и сам обрабатывает кнопку «Назад» (onRequestClose)
-  return session ? (
+  return session && editing === (mode === 'edit') ? (
     <Modal transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
       <SheetBody session={session} {...props} />
     </Modal>
@@ -67,6 +73,7 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
   const expression = useEntryStore((state) => state.expression);
   const dayOffset = useEntryStore((state) => state.dayOffset);
   const note = useEntryStore((state) => state.note);
+  const edit = useEntryStore((state) => state.edit);
   const { press, setExpression, setDayOffset, setNote, close } = useEntryStore.getState();
   const [noteOpen, setNoteOpen] = useState(note.length > 0);
   const [noteFocused, setNoteFocused] = useState(false);
@@ -114,8 +121,16 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
             <AppText variant="label" numberOfLines={1} style={styles.context}>
               {contextLabel(session)}
             </AppText>
-            <DayChip label="Сегодня" selected={dayOffset === 0} onPress={() => setDayOffset(0)} />
-            <DayChip label="Вчера" selected={dayOffset === -1} onPress={() => setDayOffset(-1)} />
+            {edit ? (
+              <AppText variant="label" color={t.inkSecondary} accessibilityLabel={`Дата операции ${edit.dateLabel}`}>
+                {edit.dateLabel}
+              </AppText>
+            ) : (
+              <>
+                <DayChip label="Сегодня" selected={dayOffset === 0} onPress={() => setDayOffset(0)} />
+                <DayChip label="Вчера" selected={dayOffset === -1} onPress={() => setDayOffset(-1)} />
+              </>
+            )}
           </View>
 
           <AppText
@@ -193,16 +208,16 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={actionLabel(session, amount)}
+            accessibilityLabel={actionLabel(session, amount, edit !== null)}
             accessibilityState={{ disabled: !recordable }}
             disabled={!recordable}
             onPress={() => {
-              if (amount !== null) onRecord({ session, amount, dayOffset, note });
+              if (amount !== null) onRecord({ session, amount, dayOffset, note, ...(edit ? { editId: edit.id } : {}) });
             }}
             style={[styles.action, { backgroundColor: recordable ? t.accent : t.divider }]}
           >
             <AppText variant="titleApp" color={recordable ? t.onAccent : t.inkSecondary}>
-              {actionLabel(session, amount)}
+              {actionLabel(session, amount, edit !== null)}
             </AppText>
           </Pressable>
         </ScrollView>

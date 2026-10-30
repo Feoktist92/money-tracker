@@ -1,0 +1,60 @@
+import { useCallback, useEffect, useRef } from 'react';
+import { Alert } from 'react-native';
+
+import { type HistoryRow, softDeleteTransaction, updateTransactionAmount } from '@/entities/transaction';
+import { type EntryDraft, useEntryStore, useUndoStore } from '@/features/amount-entry';
+import { db } from '@/shared/db/client';
+import type { DateKey } from '@/shared/lib/period';
+import { rowView } from '@/widgets/history-list';
+
+import { editFromRow, sessionFromRow } from './historySession';
+
+/** Действия над строкой истории: правка суммы и комментария через шторку, удаление с отменой. */
+export function useHistoryActions(today: DateKey | undefined) {
+  // Повторное «Сохранить» или «Удалить», пока запись идёт, не должно сработать дважды
+  const busy = useRef(false);
+  const todayRef = useRef(today);
+  useEffect(() => {
+    todayRef.current = today;
+  }, [today]);
+
+  const open = useCallback((row: HistoryRow) => {
+    const session = sessionFromRow(row);
+    if (!session) {
+      Alert.alert('Операцию нельзя изменить', 'Счёт или категория этой операции не найдены.');
+      return;
+    }
+    useEntryStore.getState().open(session, editFromRow(row, todayRef.current ?? row.date));
+  }, []);
+
+  const save = useCallback(async (draft: EntryDraft) => {
+    if (!draft.editId || busy.current) return;
+    busy.current = true;
+    try {
+      const updated = await updateTransactionAmount(db, draft.editId, { amount: draft.amount, note: draft.note });
+      if (!updated) Alert.alert('Операция уже удалена', 'Изменения не сохранены.');
+      useEntryStore.getState().close();
+    } catch {
+      Alert.alert('Не удалось сохранить', 'Попробуйте ещё раз.');
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+
+  const remove = useCallback(async (row: HistoryRow) => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await softDeleteTransaction(db, row.id);
+      useUndoStore
+        .getState()
+        .show({ id: row.id, kind: 'deleted', label: rowView(row, todayRef.current ?? row.date).label });
+    } catch {
+      Alert.alert('Не удалось удалить', 'Попробуйте ещё раз.');
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+
+  return { open, save, remove };
+}

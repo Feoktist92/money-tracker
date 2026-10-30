@@ -93,7 +93,9 @@ export function useEntryFlow(data: BudgetPageData | null): EntryFlow {
     try {
       const id = await addTransaction(db, buildTransaction(draft, toDateKey(new Date())));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      useUndoStore.getState().show({ id, label: `${formatMoney(draft.amount)}, ${contextLabel(draft.session)}` });
+      useUndoStore
+        .getState()
+        .show({ id, kind: 'recorded', label: `${formatMoney(draft.amount)}, ${contextLabel(draft.session)}` });
       // Пока писали, шторку могли закрыть и открыть заново: чужую не закрываем
       if (useEntryStore.getState().session === draft.session) useEntryStore.getState().close();
     } catch {

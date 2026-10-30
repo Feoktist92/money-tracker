@@ -224,4 +224,60 @@ describe('AmountSheet', () => {
       spy.mockRestore();
     }
   });
+
+  describe('правка операции', () => {
+    const openEdit = () =>
+      act(() =>
+        useEntryStore
+          .getState()
+          .open(expense, { id: 'tx1', dateLabel: '28 окт', expression: '1240', note: 'Пятёрочка' }),
+      );
+
+    it('каждая шторка показывается только для своего вида сессии: правка не открывает шторку записи и наоборот', () => {
+      openEdit();
+      const record = render(<AmountSheet info={{}} recent={[]} onRecord={jest.fn()} />);
+      expect(record.root.findAllByType(Text)).toHaveLength(0);
+      const edit = render(<AmountSheet mode="edit" info={{}} recent={[]} onRecord={jest.fn()} />);
+      expect(texts(edit)).toContain('Основная → Продукты');
+      act(() => useEntryStore.getState().open(expense));
+      expect(
+        render(<AmountSheet mode="edit" info={{}} recent={[]} onRecord={jest.fn()} />).root.findAllByType(Text),
+      ).toHaveLength(0);
+    });
+
+    it('подставлена текущая сумма и комментарий, вместо «Сегодня / Вчера» — дата операции, кнопка «Сохранить»', () => {
+      openEdit();
+      const tree = render(<AmountSheet mode="edit" info={{}} recent={[]} onRecord={jest.fn()} />);
+      const all = texts(tree);
+      expect(all).toContain(`1${NB}240${NB}₽`);
+      expect(all).toContain('28 окт');
+      expect(all).not.toContain('Сегодня');
+      expect(all).not.toContain('Вчера');
+      expect(all).toContain(`Сохранить ${MINUS}1${NB}240${NB}₽`);
+      expect(tree.root.findByType(TextInput).props.value).toBe('Пятёрочка');
+    });
+
+    it('«Сохранить» отдаёт черновик с id операции и новой суммой', () => {
+      openEdit();
+      const onRecord = jest.fn();
+      const tree = render(<AmountSheet mode="edit" info={{}} recent={[]} onRecord={onRecord} />);
+      tap(tree, 'Стереть');
+      tap(tree, '5');
+      tap(tree, `Сохранить ${MINUS}1${NB}245${NB}₽`);
+      expect(onRecord).toHaveBeenCalledWith({
+        session: expense,
+        amount: 124500,
+        dayOffset: 0,
+        note: 'Пятёрочка',
+        editId: 'tx1',
+      });
+    });
+
+    it('сумму можно стереть и ввести заново; пока пусто, «Сохранить» недоступна', () => {
+      openEdit();
+      const tree = render(<AmountSheet mode="edit" info={{}} recent={[]} onRecord={jest.fn()} />);
+      act(() => useEntryStore.getState().press('clear'));
+      expect(pressable(tree, 'Сохранить').props.accessibilityState).toEqual({ disabled: true });
+    });
+  });
 });

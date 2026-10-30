@@ -7,13 +7,16 @@ import { layout } from '@/shared/theme/tokens';
 import { useTokens } from '@/shared/theme/useTokens';
 import { AppText } from '@/shared/ui/AppText';
 
-import { UNDO_MS, useUndoStore } from '../model/undoStore';
+import { UNDO_MS, type UndoEntry, useUndoStore } from '../model/undoStore';
+
+const TITLES = { recorded: 'Записано', deleted: 'Удалено' } as const;
 
 /**
- * Snackbar «Записано · Отменить» на 5 секунд (DESIGN.md). Лежит над нижней навигацией; onUndo получает id записи
- * и откатывает её (мягкое удаление), саму панель закрывает компонент.
+ * Snackbar «Записано · Отменить» или «Удалено · Отменить» на 5 секунд (DESIGN.md). Лежит над нижней навигацией;
+ * onUndo получает запись и откатывает её (для записанного — мягкое удаление, для удалённого — возврат), саму панель
+ * закрывает компонент.
  */
-export function UndoSnackbar({ onUndo }: { onUndo: (id: string) => void }) {
+export function UndoSnackbar({ onUndo }: { onUndo: (entry: UndoEntry) => void }) {
   const t = useTokens();
   const insets = useSafeAreaInsets();
   const entry = useUndoStore((state) => state.entry);
@@ -21,7 +24,7 @@ export function UndoSnackbar({ onUndo }: { onUndo: (id: string) => void }) {
 
   useEffect(() => {
     if (!entry) return;
-    AccessibilityInfo.announceForAccessibility(`Записано: ${entry.label}`);
+    AccessibilityInfo.announceForAccessibility(`${TITLES[entry.kind]}: ${entry.label}`);
     const timer = setTimeout(() => useUndoStore.getState().dismiss(), UNDO_MS);
     return () => clearTimeout(timer);
   }, [entry, token]);
@@ -34,16 +37,21 @@ export function UndoSnackbar({ onUndo }: { onUndo: (id: string) => void }) {
       accessibilityLiveRegion="polite"
     >
       <View style={[styles.bar, { backgroundColor: t.ink }]}>
-        <AppText variant="label" color={t.ground} style={styles.text} accessibilityLabel={`Записано: ${entry.label}`}>
-          Записано
+        <AppText
+          variant="label"
+          color={t.ground}
+          style={styles.text}
+          accessibilityLabel={`${TITLES[entry.kind]}: ${entry.label}`}
+        >
+          {TITLES[entry.kind]}
         </AppText>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Отменить запись"
+          accessibilityLabel={entry.kind === 'deleted' ? 'Вернуть операцию' : 'Отменить запись'}
           onPress={() => {
             void Haptics.selectionAsync().catch(() => undefined);
             useUndoStore.getState().dismiss();
-            onUndo(entry.id);
+            onUndo(entry);
           }}
           style={styles.action}
         >

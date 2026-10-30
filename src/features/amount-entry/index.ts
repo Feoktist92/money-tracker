@@ -8,6 +8,7 @@ export {
   contextLabel,
   type DayOffset,
   type EntryDraft,
+  type EntryEdit,
   type EntryInfo,
   type EntrySession,
   type Party,

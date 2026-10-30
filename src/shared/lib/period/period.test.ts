@@ -1,6 +1,7 @@
 import {
   addDays,
   comparePeriods,
+  dayLabel,
   daysLeftInPeriod,
   isDateKey,
   monthNameGenitive,
@@ -10,6 +11,7 @@ import {
   periodsBetween,
   periodTitle,
   shiftPeriod,
+  shortDate,
   toDateKey,
 } from './period';
 
@@ -114,5 +116,36 @@ describe('названия', () => {
     ['2026-12', 25, '2026-12-30', '25 дек – 24 янв'],
   ])('periodTitle(%p, %p, %p) → %p', (p, startDay, today, expected) => {
     expect(periodTitle(p, startDay, today)).toBe(expected);
+  });
+});
+
+describe('dayLabel и shortDate', () => {
+  const today = '2026-10-30';
+
+  it('сегодня, вчера и обычный день с днём недели', () => {
+    expect(dayLabel('2026-10-30', today)).toBe('Сегодня, 30 октября');
+    expect(dayLabel('2026-10-29', today)).toBe('Вчера, 29 октября');
+    expect(dayLabel('2026-10-28', today)).toBe('28 октября, ср');
+    expect(dayLabel('2026-10-25', today)).toBe('25 октября, вс');
+    expect(dayLabel('2026-10-26', today)).toBe('26 октября, пн');
+  });
+
+  it('вчера через границу месяца и года', () => {
+    expect(dayLabel('2026-09-30', '2026-10-01')).toBe('Вчера, 30 сентября');
+    expect(dayLabel('2025-12-31', '2026-01-01')).toBe('Вчера, 31 декабря');
+  });
+
+  it('год добавляется только у дней не из текущего года', () => {
+    expect(dayLabel('2025-03-05', today)).toBe('5 марта 2025, ср');
+    expect(dayLabel('2026-03-05', today)).toBe('5 марта, чт');
+  });
+
+  it('shortDate: «30 окт», с годом у чужого года', () => {
+    expect(shortDate('2026-10-30', today)).toBe('30 окт');
+    expect(shortDate('2025-05-09', today)).toBe('9 мая 2025');
+  });
+
+  it('кривая дата — ошибка', () => {
+    expect(() => dayLabel('2026-13-01', today)).toThrow(RangeError);
   });
 });
