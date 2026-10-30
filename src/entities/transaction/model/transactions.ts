@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import { transactions } from '@/shared/db/schema';
 import type { Db } from '@/shared/db/types';
@@ -58,4 +58,34 @@ export async function addTransaction(db: Db, tx: NewTransaction): Promise<string
 /** Мягкое удаление: операция остаётся в базе, но не учитывается ни в балансах, ни в тратах. */
 export async function softDeleteTransaction(db: Db, id: string): Promise<void> {
   await db.update(transactions).set({ deletedAt: Date.now() }).where(eq(transactions.id, id));
+}
+
+/** Правка суммы и комментария операции. Дату, счета и категорию меняет фаза 3b. */
+export interface AmountEdit {
+  amount: Kopecks;
+  note?: string;
+}
+
+/**
+ * Меняет сумму и комментарий не удалённой операции. У перевода в одной валюте `toAmount` сбрасывается: после правки суммы
+ * он должен совпадать с ней (второе поле для разных валют появится в фазе 9). Возвращает false, если операции нет.
+ */
+export async function updateTransactionAmount(db: Db, id: string, edit: AmountEdit): Promise<boolean> {
+  assertPositiveKopecks(edit.amount, 'amount');
+  const updated = await db
+    .update(transactions)
+    .set({ amount: edit.amount, note: edit.note?.trim() || null, toAmount: null })
+    .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+    .returning({ id: transactions.id });
+  return updated.length > 0;
+}
+
+/** Отмена удаления: возвращает мягко удалённую операцию. Возвращает false, если такой удалённой операции нет. */
+export async function restoreTransaction(db: Db, id: string): Promise<boolean> {
+  const updated = await db
+    .update(transactions)
+    .set({ deletedAt: null })
+    .where(and(eq(transactions.id, id), isNotNull(transactions.deletedAt)))
+    .returning({ id: transactions.id });
+  return updated.length > 0;
 }
