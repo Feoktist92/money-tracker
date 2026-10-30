@@ -17,7 +17,7 @@ export interface RowView {
 }
 
 const MINUS = '−';
-const NBSP = ' ';
+const NBSP = '\u00A0';
 
 const rubles = (kopecks: Kopecks) => formatMoney(kopecks, { kopecks: 'auto' });
 

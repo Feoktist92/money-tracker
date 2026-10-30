@@ -17,7 +17,7 @@ jest.mock('@/shared/db/client', () => ({ db: jest.requireActual('@/shared/db/tes
 let mockVersion = 0;
 jest.mock('@/shared/db/useDataVersion', () => ({ useDataVersion: () => mockVersion }));
 
-const NB = ' ';
+const NB = '\u00A0';
 const MINUS = '−';
 const today = toDateKey(new Date());
 

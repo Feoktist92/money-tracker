@@ -3,7 +3,7 @@ import { act, create } from 'react-test-renderer';
 
 import { PeriodBar } from './PeriodBar';
 
-const NB = ' ';
+const NB = '\u00A0';
 const MINUS = '−';
 
 function render(props: Partial<React.ComponentProps<typeof PeriodBar>> = {}) {
