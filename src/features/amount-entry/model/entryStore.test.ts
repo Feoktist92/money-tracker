@@ -55,4 +55,36 @@ describe('entryStore', () => {
     state().close();
     expect(state()).toMatchObject({ session: null, expression: '', note: '' });
   });
+
+  describe('правка существующей операции', () => {
+    const edit = { id: 'tx1', dateLabel: '30 окт', expression: '1240', note: 'Пятёрочка' };
+
+    it('open с edit подставляет сумму, комментарий и запоминает id и дату', () => {
+      state().open(session, edit);
+      expect(state()).toMatchObject({
+        session,
+        expression: '1240',
+        note: 'Пятёрочка',
+        dayOffset: 0,
+        edit: { id: 'tx1', dateLabel: '30 окт' },
+      });
+    });
+
+    it('обычный open сбрасывает признак правки, close тоже', () => {
+      state().open(session, edit);
+      state().open(session);
+      expect(state().edit).toBeNull();
+      state().open(session, edit);
+      state().close();
+      expect(state().edit).toBeNull();
+    });
+
+    it('ввод поверх подставленной суммы: «стереть» убирает цифры с конца, очистить — всё', () => {
+      state().open(session, edit);
+      state().press('back');
+      expect(state().expression).toBe('124');
+      state().press('clear');
+      expect(state().expression).toBe('');
+    });
+  });
 });

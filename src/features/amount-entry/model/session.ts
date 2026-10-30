@@ -17,12 +17,22 @@ export type EntrySession =
 /** День операции: сегодня или вчера (быстрый выбор в шторке). */
 export type DayOffset = 0 | -1;
 
+/** Правка существующей операции: шторка меняет только сумму и комментарий, день остаётся прежним. */
+export interface EntryEdit {
+  /** id операции. */
+  id: string;
+  /** Дата операции для показа («30 окт»): вместо выбора «Сегодня / Вчера». */
+  dateLabel: string;
+}
+
 /** Введённое в шторке, готовое к записи. */
 export interface EntryDraft {
   session: EntrySession;
   amount: Kopecks;
   dayOffset: DayOffset;
   note: string;
+  /** Есть при правке: страница обновляет операцию, а не создаёт новую. */
+  editId?: string;
 }
 
 /** Цифры для строки «Останется»: берутся со страницы из обзора бюджета и балансов счетов. */
@@ -50,15 +60,16 @@ export function contextLabel(session: EntrySession): string {
 }
 
 /** Подпись главной кнопки: «Записать −1 240 ₽», у дохода «+», у перевода «Перевести». */
-export function actionLabel(session: EntrySession, amount: Kopecks | null): string {
-  if (amount === null) return session.type === 'transfer' ? 'Перевести' : 'Записать';
+export function actionLabel(session: EntrySession, amount: Kopecks | null, editing = false): string {
+  const verb = editing ? 'Сохранить' : 'Записать';
+  if (amount === null) return session.type === 'transfer' && !editing ? 'Перевести' : verb;
   switch (session.type) {
     case 'expense':
-      return `Записать ${formatMoney(-amount)}`;
+      return `${verb} ${formatMoney(-amount)}`;
     case 'income':
-      return `Записать ${formatMoney(amount, { sign: 'always' })}`;
+      return `${verb} ${formatMoney(amount, { sign: 'always' })}`;
     case 'transfer':
-      return `Перевести ${formatMoney(amount)}`;
+      return `${editing ? 'Сохранить' : 'Перевести'} ${formatMoney(amount)}`;
   }
 }
 

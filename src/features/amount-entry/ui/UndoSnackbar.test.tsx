@@ -21,7 +21,7 @@ describe('UndoSnackbar', () => {
 
   it('после записи показывает «Записано» и «Отменить»', () => {
     const tree = render(<UndoSnackbar onUndo={jest.fn()} />);
-    act(() => useUndoStore.getState().show({ id: 'tx1', label: '−1 240 ₽ в Продукты' }));
+    act(() => useUndoStore.getState().show({ id: 'tx1', kind: 'recorded', label: '−1 240 ₽ в Продукты' }));
     const all = tree.root.findAllByType(Text).map((n) => String(n.props.children));
     expect(all).toEqual(['Записано', 'Отменить']);
     expect(tree.root.findAllByType(Text)[0]!.props.accessibilityLabel).toBe('Записано: −1 240 ₽ в Продукты');
@@ -32,7 +32,7 @@ describe('UndoSnackbar', () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
     try {
       render(<UndoSnackbar onUndo={jest.fn()} />);
-      act(() => useUndoStore.getState().show({ id: 'tx1', label: '−1 240 ₽ в Продукты' }));
+      act(() => useUndoStore.getState().show({ id: 'tx1', kind: 'recorded', label: '−1 240 ₽ в Продукты' }));
       expect(announce).toHaveBeenCalledWith('Записано: −1 240 ₽ в Продукты');
     } finally {
       announce.mockRestore();
@@ -41,7 +41,7 @@ describe('UndoSnackbar', () => {
 
   it('панель не скрывает кнопку от VoiceOver: у предков «Записано» нет accessible', () => {
     const tree = render(<UndoSnackbar onUndo={jest.fn()} />);
-    act(() => useUndoStore.getState().show({ id: 'tx1', label: 'x' }));
+    act(() => useUndoStore.getState().show({ id: 'tx1', kind: 'recorded', label: 'x' }));
     const accessibleAncestors: unknown[] = [];
     for (let node = tree.root.findAllByType(Text)[0]!.parent; node; node = node.parent) {
       if (node.props.accessible) accessibleAncestors.push(node.type);
@@ -52,15 +52,15 @@ describe('UndoSnackbar', () => {
   it('«Отменить» откатывает запись по id и закрывает панель', () => {
     const onUndo = jest.fn();
     const tree = render(<UndoSnackbar onUndo={onUndo} />);
-    act(() => useUndoStore.getState().show({ id: 'tx1', label: 'x' }));
+    act(() => useUndoStore.getState().show({ id: 'tx1', kind: 'recorded', label: 'x' }));
     tap(tree, 'Отменить запись');
-    expect(onUndo).toHaveBeenCalledWith('tx1');
+    expect(onUndo).toHaveBeenCalledWith(expect.objectContaining({ id: 'tx1', kind: 'recorded' }));
     expect(useUndoStore.getState().entry).toBeNull();
   });
 
   it('через 5 секунд панель исчезает сама, отмена уже недоступна', () => {
     render(<UndoSnackbar onUndo={jest.fn()} />);
-    act(() => useUndoStore.getState().show({ id: 'tx1', label: 'x' }));
+    act(() => useUndoStore.getState().show({ id: 'tx1', kind: 'recorded', label: 'x' }));
     act(() => jest.advanceTimersByTime(UNDO_MS - 1));
     expect(useUndoStore.getState().entry).not.toBeNull();
     act(() => jest.advanceTimersByTime(1));
@@ -69,12 +69,22 @@ describe('UndoSnackbar', () => {
 
   it('новая запись перезапускает отсчёт', () => {
     render(<UndoSnackbar onUndo={jest.fn()} />);
-    act(() => useUndoStore.getState().show({ id: 'a', label: 'x' }));
+    act(() => useUndoStore.getState().show({ id: 'a', kind: 'recorded', label: 'x' }));
     act(() => jest.advanceTimersByTime(4000));
-    act(() => useUndoStore.getState().show({ id: 'b', label: 'y' }));
+    act(() => useUndoStore.getState().show({ id: 'b', kind: 'recorded', label: 'y' }));
     act(() => jest.advanceTimersByTime(4000));
     expect(useUndoStore.getState().entry?.id).toBe('b');
     act(() => jest.advanceTimersByTime(1000));
+    expect(useUndoStore.getState().entry).toBeNull();
+  });
+
+  it('удалённое: «Удалено · Отменить»; кнопка возвращает операцию и отдаёт запись целиком', () => {
+    const onUndo = jest.fn();
+    const tree = render(<UndoSnackbar onUndo={onUndo} />);
+    act(() => useUndoStore.getState().show({ id: 'tx9', kind: 'deleted', label: 'Продукты, 1 240 рублей' }));
+    expect(tree.root.findAllByType(Text).map((n) => String(n.props.children))).toEqual(['Удалено', 'Отменить']);
+    tap(tree, 'Вернуть операцию');
+    expect(onUndo).toHaveBeenCalledWith({ id: 'tx9', kind: 'deleted', label: 'Продукты, 1 240 рублей' });
     expect(useUndoStore.getState().entry).toBeNull();
   });
 });

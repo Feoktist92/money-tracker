@@ -150,3 +150,30 @@ export function periodTitle(p: PeriodKey, startDay: number, today: DateKey): str
   const last = parseDate(addDays(endExclusive, -1));
   return `${first.d} ${MONTHS_SHORT[first.m - 1]} – ${last.d} ${MONTHS_SHORT[last.m - 1]}`;
 }
+
+const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+/** День недели по григорианскому календарю: 0 — воскресенье. */
+function weekday(date: DateKey): number {
+  return new Date(toUtcMs(date)).getUTCDay();
+}
+
+/**
+ * Подпись дня для заголовка истории: «Сегодня, 30 октября», «Вчера, 29 октября», «28 октября, ср»; год добавляется,
+ * только если день не из текущего года («5 марта 2025, ср»).
+ */
+export function dayLabel(date: DateKey, today: DateKey): string {
+  const { y, m, d } = parseDate(date);
+  const base = `${d} ${MONTHS_GENITIVE[m - 1]}`;
+  if (date === today) return `Сегодня, ${base}`;
+  if (date === addDays(today, -1)) return `Вчера, ${base}`;
+  const withYear = y === parseDate(today).y ? base : `${base} ${y}`;
+  return `${withYear}, ${WEEKDAYS_SHORT[weekday(date)]}`;
+}
+
+/** Короткая дата для строки правки: «30 окт» (с годом — «30 окт 2025», если год не текущий). */
+export function shortDate(date: DateKey, today: DateKey): string {
+  const { y, m, d } = parseDate(date);
+  const base = `${d} ${MONTHS_SHORT[m - 1]}`;
+  return y === parseDate(today).y ? base : `${base} ${y}`;
+}

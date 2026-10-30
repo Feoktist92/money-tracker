@@ -4,8 +4,10 @@ import { create } from 'zustand';
 export const UNDO_MS = 5000;
 
 export interface UndoEntry {
-  /** id записанной операции. */
+  /** id операции. */
   id: string;
+  /** Что отменяем: только что записанное («Записано») или удалённое («Удалено»). */
+  kind: 'recorded' | 'deleted';
   /** Для озвучивания: «−1 240 ₽ в Продукты». */
   label: string;
 }

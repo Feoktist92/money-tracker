@@ -108,3 +108,18 @@ describe('buildTransaction', () => {
     expect(buildTransaction(draft(expense, { note: '   ' }), '2026-10-15').note).toBeUndefined();
   });
 });
+
+describe('actionLabel при правке', () => {
+  it('«Сохранить» вместо «Записать»; у перевода тоже «Сохранить»', () => {
+    expect(actionLabel(expense, 124000, true)).toBe(`Сохранить ${MINUS}1${NB}240${NB}₽`);
+    expect(actionLabel(income, 5000000, true)).toBe(`Сохранить +50${NB}000${NB}₽`);
+    expect(actionLabel(transfer, 124050, true)).toBe(`Сохранить 1${NB}240,50${NB}₽`);
+    expect(actionLabel(transfer, null, true)).toBe('Сохранить');
+    expect(actionLabel(expense, null, true)).toBe('Сохранить');
+  });
+
+  it('без правки всё как раньше', () => {
+    expect(actionLabel(transfer, null)).toBe('Перевести');
+    expect(actionLabel(expense, null)).toBe('Записать');
+  });
+});
