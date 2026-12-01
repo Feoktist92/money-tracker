@@ -4,6 +4,8 @@ export {
   type NewTransaction,
   restoreTransaction,
   softDeleteTransaction,
+  undoTransaction,
+  type UndoKind,
   updateTransactionAmount,
 } from './model/transactions';
 export {

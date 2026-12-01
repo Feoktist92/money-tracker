@@ -75,7 +75,10 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
   const note = useEntryStore((state) => state.note);
   const edit = useEntryStore((state) => state.edit);
   const { press, setExpression, setDayOffset, setNote, close } = useEntryStore.getState();
+  // Поле открыто сразу, если комментарий уже есть (правка операции), но в фокус оно встаёт только по нажатию на кнопку:
+  // иначе системная клавиатура сразу прячет цифровую
   const [noteOpen, setNoteOpen] = useState(note.length > 0);
+  const [focusNote, setFocusNote] = useState(false);
   const [noteFocused, setNoteFocused] = useState(false);
   const noteInput = useRef<TextInput>(null);
   // Системную клавиатуру можно скрыть Back или свайпом (Android): поле при этом остаётся в фокусе без onBlur, снимаем фокус сами
@@ -178,7 +181,7 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
           {noteOpen ? (
             <TextInput
               ref={noteInput}
-              autoFocus
+              autoFocus={focusNote}
               accessibilityLabel="Комментарий"
               placeholder="Комментарий"
               placeholderTextColor={t.inkSecondary}
@@ -194,7 +197,10 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Добавить комментарий"
-              onPress={() => setNoteOpen(true)}
+              onPress={() => {
+                setFocusNote(true);
+                setNoteOpen(true);
+              }}
               style={[styles.noteButton, { backgroundColor: t.key }]}
             >
               <AppIcon name="message-square" size={18} color={t.inkSecondary} />

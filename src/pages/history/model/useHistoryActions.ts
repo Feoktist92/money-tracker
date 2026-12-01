@@ -33,7 +33,9 @@ export function useHistoryActions(today: DateKey | undefined) {
     try {
       const updated = await updateTransactionAmount(db, draft.editId, { amount: draft.amount, note: draft.note });
       if (!updated) Alert.alert('Операция уже удалена', 'Изменения не сохранены.');
-      useEntryStore.getState().close();
+      // За время записи шторку могли закрыть или открыть для другой операции — чужую не закрываем
+      const { edit, close } = useEntryStore.getState();
+      if (edit?.id === draft.editId) close();
     } catch {
       Alert.alert('Не удалось сохранить', 'Попробуйте ещё раз.');
     } finally {

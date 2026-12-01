@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
 
-import { accounts, categories } from '@/shared/db/schema';
+import { accounts, categories, transactions } from '@/shared/db/schema';
 import { createTestDb, insertTestTransaction, seededIds } from '@/shared/db/testing';
 
 import { groupByDay, type HistoryRow, listTransactions, summarizePeriod } from './history';
-import { restoreTransaction, softDeleteTransaction, updateTransactionAmount } from './transactions';
+import { restoreTransaction, softDeleteTransaction, undoTransaction, updateTransactionAmount } from './transactions';
 
 const RANGE = { start: '2026-10-01', endExclusive: '2026-11-01' };
 
@@ -124,6 +124,14 @@ describe('updateTransactionAmount', () => {
     expect(row!.note).toBeNull();
   });
 
+  it('комментарий не передан — остаётся прежним', async () => {
+    const { db, expense } = await setup();
+    const id = expense('2026-10-05', 100, { note: 'старый' });
+    await updateTransactionAmount(db, id, { amount: 250 });
+    const [row] = await listTransactions(db, RANGE);
+    expect(row).toMatchObject({ amount: 250, note: 'старый' });
+  });
+
   it('у перевода toAmount сбрасывается: после правки суммы он должен совпадать с ней', async () => {
     const { db, ids } = await setup();
     const id = insertTestTransaction(db, {
@@ -215,5 +223,27 @@ describe('summarizePeriod', () => {
       ]),
     ).toEqual({ expense: 350, income: 1000 });
     expect(summarizePeriod([])).toEqual({ expense: 0, income: 0 });
+  });
+});
+
+describe('undoTransaction', () => {
+  it('записанную операцию удаляет, удалённую возвращает', async () => {
+    const { db, expense } = await setup();
+    const id = expense('2026-10-05', 100);
+    expect(await undoTransaction(db, id, 'recorded')).toBe(true);
+    expect(await listTransactions(db, RANGE)).toHaveLength(0);
+    expect(await undoTransaction(db, id, 'deleted')).toBe(true);
+    expect(await listTransactions(db, RANGE)).toHaveLength(1);
+  });
+
+  it('откатывать нечего: false, и повторная отмена ничего не портит', async () => {
+    const { db, expense } = await setup();
+    const id = expense('2026-10-05', 100);
+    expect(await undoTransaction(db, id, 'deleted')).toBe(false);
+    await undoTransaction(db, id, 'recorded');
+    const [before] = await db.select().from(transactions).where(eq(transactions.id, id));
+    expect(await undoTransaction(db, id, 'recorded')).toBe(false);
+    const [after] = await db.select().from(transactions).where(eq(transactions.id, id));
+    expect(after!.deletedAt).toBe(before!.deletedAt);
   });
 });

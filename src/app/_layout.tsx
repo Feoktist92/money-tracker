@@ -8,7 +8,7 @@ import { HeroUINativeProvider } from 'heroui-native';
 import { Alert } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { restoreTransaction, softDeleteTransaction } from '@/entities/transaction';
+import { undoTransaction } from '@/entities/transaction';
 import { UndoSnackbar } from '@/features/amount-entry';
 import { DragLayer } from '@/features/coin-drag';
 import { db } from '@/shared/db/client';
@@ -32,10 +32,7 @@ export default function RootLayout() {
           <DragLayer />
           <UndoSnackbar
             onUndo={({ id, kind }) =>
-              // записанное отменяем удалением, удалённое возвращаем
-              void (kind === 'deleted' ? restoreTransaction(db, id) : softDeleteTransaction(db, id)).catch(() =>
-                Alert.alert('Не удалось отменить', 'Попробуйте ещё раз.'),
-              )
+              void undoTransaction(db, id, kind).catch(() => Alert.alert('Не удалось отменить', 'Попробуйте ещё раз.'))
             }
           />
         </DatabaseGate>

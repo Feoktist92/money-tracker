@@ -33,7 +33,7 @@ export function HistoryList({
   bottomPadding?: number;
 }) {
   const t = useTokens();
-  const sections = useMemo(() => groupByDay(rows).map((day) => ({ ...day, data: day.rows })), [rows]);
+  const sections = useMemo(() => groupByDay(rows).map((day) => ({ ...day, key: day.date, data: day.rows })), [rows]);
 
   return (
     <SectionList

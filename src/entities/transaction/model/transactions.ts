@@ -67,14 +67,20 @@ export interface AmountEdit {
 }
 
 /**
- * Меняет сумму и комментарий не удалённой операции. У перевода в одной валюте `toAmount` сбрасывается: после правки суммы
- * он должен совпадать с ней (второе поле для разных валют появится в фазе 9). Возвращает false, если операции нет.
+ * Меняет сумму и (если он передан) комментарий не удалённой операции; пустой или из пробелов комментарий становится null.
+ * `toAmount` сбрасывается всегда: после правки суммы перевода в одной валюте он должен совпадать с ней.
+ * TODO(фаза 9): для переводов между валютами `toAmount` нужно редактировать отдельным полем, а не сбрасывать.
+ * Возвращает false, если операции нет.
  */
 export async function updateTransactionAmount(db: Db, id: string, edit: AmountEdit): Promise<boolean> {
   assertPositiveKopecks(edit.amount, 'amount');
   const updated = await db
     .update(transactions)
-    .set({ amount: edit.amount, note: edit.note?.trim() || null, toAmount: null })
+    .set({
+      amount: edit.amount,
+      ...(edit.note !== undefined ? { note: edit.note.trim() || null } : {}),
+      toAmount: null,
+    })
     .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
     .returning({ id: transactions.id });
   return updated.length > 0;
@@ -88,4 +94,18 @@ export async function restoreTransaction(db: Db, id: string): Promise<boolean> {
     .where(and(eq(transactions.id, id), isNotNull(transactions.deletedAt)))
     .returning({ id: transactions.id });
   return updated.length > 0;
+}
+
+/** Что отменяет snackbar: только что записанную операцию (удаляет) или только что удалённую (возвращает). */
+export type UndoKind = 'recorded' | 'deleted';
+
+/** Откат последнего действия из snackbar «Отменить». Возвращает false, если откатывать уже нечего. */
+export async function undoTransaction(db: Db, id: string, kind: UndoKind): Promise<boolean> {
+  if (kind === 'deleted') return restoreTransaction(db, id);
+  const deleted = await db
+    .update(transactions)
+    .set({ deletedAt: Date.now() })
+    .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+    .returning({ id: transactions.id });
+  return deleted.length > 0;
 }
