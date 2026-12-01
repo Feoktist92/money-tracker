@@ -27,6 +27,11 @@ let salaryId: string;
 
 beforeAll(async () => {
   ids = await seededIds(db);
+});
+
+// Каждый тест начинает с одних и тех же двух сегодняшних операций: порядок тестов ни на что не влияет
+beforeEach(async () => {
+  await db.delete(transactions);
   foodId = insertTestTransaction(db, {
     type: 'expense',
     amount: 124000,
@@ -124,7 +129,16 @@ describe('HistoryPage', () => {
     await act(async () => byLabel(`Сохранить +5${NB}000${NB}₽`)!.props.onPress());
     expect(useEntryStore.getState().session).toBeNull();
     expect(alert).toHaveBeenCalled();
-    await db.update(transactions).set({ deletedAt: null }).where(eq(transactions.id, salaryId));
+  });
+
+  it('«Сохранить» не закрывает шторку, которую успели открыть для другой операции', async () => {
+    const { rowNode, byLabel } = await mount();
+    await act(async () => rowNode('Продукты').props.onPress());
+    await act(async () => {
+      byLabel(`Сохранить ${MINUS}1${NB}240${NB}₽`)!.props.onPress();
+      rowNode('Зарплата').props.onPress();
+    });
+    expect(useEntryStore.getState().edit?.id).toBe(salaryId);
   });
 
   it('удаление: операция скрывается, снекбар «Удалено» предлагает вернуть, возврат восстанавливает', async () => {
@@ -146,9 +160,28 @@ describe('HistoryPage', () => {
     const { byLabel, texts } = await mount();
     await act(async () => byLabel('Предыдущий период')!.props.onPress());
     expect(texts()).toContain('В этом периоде операций нет');
+    expect(texts().some((x) => x.startsWith('Перетащите монету'))).toBe(false);
     expect(byLabel('Следующий период')!.props.accessibilityState).toEqual({ disabled: false });
     await act(async () => byLabel('Следующий период')!.props.onPress());
     expect(texts()).toContain('Продукты');
     expect(byLabel('Следующий период')!.props.accessibilityState).toEqual({ disabled: true });
+  });
+
+  it('текущий период без операций: подсказка, как записать расход', async () => {
+    await db.delete(transactions);
+    const { texts } = await mount();
+    expect(texts()).toEqual(
+      expect.arrayContaining(['В этом периоде операций нет', expect.stringMatching(/^Перетащите монету/)]),
+    );
+  });
+
+  it('база не читается: сообщение об ошибке вместо пустого экрана', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(db, 'select').mockImplementation(() => {
+      throw new Error('база недоступна');
+    });
+    const { texts } = await mount();
+    expect(texts()).toContain('Не удалось загрузить операции. Закройте приложение и откройте снова.');
+    expect(log).toHaveBeenCalled();
   });
 });

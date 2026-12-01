@@ -16,6 +16,7 @@ import {
 
 export interface HistoryData {
   today: DateKey;
+  period: PeriodKey;
   title: string;
   rows: HistoryRow[];
   expense: number;
@@ -29,7 +30,7 @@ export interface HistoryData {
 export function useHistoryScreen() {
   const version = useDataVersion();
   const [offset, setOffset] = useState(0);
-  const [data, setData] = useState<HistoryData | null>(null);
+  const [state, setState] = useState<{ data: HistoryData | null; error: Error | null }>({ data: null, error: null });
 
   useEffect(() => {
     let cancelled = false;
@@ -39,15 +40,22 @@ export function useHistoryScreen() {
       const period: PeriodKey = shiftPeriod(periodOf(today, monthStartDay), offset);
       const rows = await listTransactions(db, periodRange(period, monthStartDay));
       if (cancelled) return;
-      setData({ today, title: periodTitle(period, monthStartDay, today), rows, ...summarizePeriod(rows) });
-    })().catch(() => undefined);
+      setState({
+        data: { today, period, title: periodTitle(period, monthStartDay, today), rows, ...summarizePeriod(rows) },
+        error: null,
+      });
+    })().catch((e: unknown) => {
+      if (cancelled) return;
+      // Неудачная перезагрузка не стирает уже показанные данные
+      setState((s) => ({ data: s.data, error: e instanceof Error ? e : new Error(String(e)) }));
+    });
     return () => {
       cancelled = true;
     };
   }, [version, offset]);
 
   return {
-    data,
+    ...state,
     canGoNext: offset < 0,
     goPrev: () => setOffset((value) => value - 1),
     goNext: () => setOffset((value) => Math.min(0, value + 1)),

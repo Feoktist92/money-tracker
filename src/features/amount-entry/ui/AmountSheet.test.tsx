@@ -257,6 +257,13 @@ describe('AmountSheet', () => {
       expect(tree.root.findByType(TextInput).props.value).toBe('Пятёрочка');
     });
 
+    it('у операции с комментарием поле открыто, но не в фокусе: цифровая клавиатура видна, а не системная', () => {
+      openEdit();
+      const tree = render(<AmountSheet mode="edit" info={{}} recent={[]} onRecord={jest.fn()} />);
+      expect(tree.root.findByType(TextInput).props.autoFocus).toBe(false);
+      expect(() => pressable(tree, '7')).not.toThrow();
+    });
+
     it('«Сохранить» отдаёт черновик с id операции и новой суммой', () => {
       openEdit();
       const onRecord = jest.fn();
