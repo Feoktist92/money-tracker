@@ -25,8 +25,24 @@ export function UndoSnackbar({ onUndo }: { onUndo: (entry: UndoEntry) => void })
   useEffect(() => {
     if (!entry) return;
     AccessibilityInfo.announceForAccessibility(`${TITLES[entry.kind]}: ${entry.label}`);
-    const timer = setTimeout(() => useUndoStore.getState().dismiss(), UNDO_MS);
-    return () => clearTimeout(timer);
+    const dismiss = () => useUndoStore.getState().dismiss();
+    let timer = setTimeout(dismiss, UNDO_MS);
+    let cancelled = false;
+    // TalkBack, «Время на действие» и подобное: система может рекомендовать больше времени, чем наши 5 секунд (на iOS и
+    // там, где такой настройки нет, вернётся то же значение). Основной таймер стартует сразу, а при большем значении
+    // заменяется: без специальных возможностей поведение синхронное и не зависит от ответа системы.
+    AccessibilityInfo.getRecommendedTimeoutMillis(UNDO_MS).then(
+      (recommended) => {
+        if (cancelled || !(recommended > UNDO_MS)) return;
+        clearTimeout(timer);
+        timer = setTimeout(dismiss, recommended);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [entry, token]);
 
   if (!entry) return null;
