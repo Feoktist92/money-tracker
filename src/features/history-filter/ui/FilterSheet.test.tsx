@@ -123,8 +123,11 @@ describe('FilterSheet', () => {
     const onApply = jest.fn();
     const { press, button, input, texts } = render({ onApply });
     act(() => input('Сумма от, ₽').props.onChangeText('abc'));
-    expect(texts()).toContain('Введите сумму, например 1 240');
+    // пока из поля не ушли, ошибки нет (иначе её озвучивали бы на каждую цифру), но кнопка уже недоступна
+    expect(texts()).not.toContain('Введите сумму, например 1 240');
     expect(button('Применить').props.accessibilityState).toEqual({ disabled: true });
+    act(() => input('Сумма от, ₽').props.onBlur());
+    expect(texts()).toContain('Введите сумму, например 1 240');
     press('Применить');
     expect(onApply).not.toHaveBeenCalled();
   });
@@ -133,6 +136,8 @@ describe('FilterSheet', () => {
     const { input, texts, button } = render();
     act(() => input('Сумма от, ₽').props.onChangeText('500'));
     act(() => input('Сумма до, ₽').props.onChangeText('100'));
+    expect(texts()).not.toContain('Не меньше, чем «от»');
+    act(() => input('Сумма до, ₽').props.onBlur());
     expect(texts()).toContain('Не меньше, чем «от»');
     expect(button('Применить').props.accessibilityState).toEqual({ disabled: true });
   });

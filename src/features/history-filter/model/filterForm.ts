@@ -1,5 +1,5 @@
 import type { HistoryFilter } from '@/entities/transaction';
-import { type Kopecks, MAX_TRANSACTION_AMOUNT, parseMoney } from '@/shared/lib/money';
+import { formatPlainRubles, type Kopecks, MAX_TRANSACTION_AMOUNT, parseMoney } from '@/shared/lib/money';
 
 /** Что лежит в полях формы фильтров; границы суммы — строками, как их ввёл пользователь. */
 export interface FilterDraft {
@@ -21,9 +21,7 @@ export type FilterValidation = { ok: true; value: HistoryFilter } | { ok: false;
 
 /** 124050 → «1240,5»: так сумму набирают и так её понимает `parseMoney`. */
 function amountField(amount: Kopecks | null): string {
-  if (amount === null) return '';
-  const kopecks = amount % 100;
-  return `${Math.floor(amount / 100)}${kopecks === 0 ? '' : `,${String(kopecks).padStart(2, '0')}`}`;
+  return amount === null ? '' : formatPlainRubles(amount);
 }
 
 export function draftFromFilter(filter: HistoryFilter): FilterDraft {

@@ -1,8 +1,11 @@
+import { eq } from 'drizzle-orm';
+
+import { transactionTags } from '@/shared/db/schema';
 import { createTestDb, insertTestTransaction, seededIds } from '@/shared/db/testing';
 
 import { listTransactions } from './history';
 import { checkTagName, createTag, listTags, normalizeTagName, setTransactionTags, TAG_NAME_MAX } from './tags';
-import { softDeleteTransaction } from './transactions';
+import { softDeleteTransaction, updateTransaction } from './transactions';
 
 const RANGE = { start: '2026-10-01', endExclusive: '2026-11-01' };
 
@@ -17,7 +20,12 @@ async function setup() {
       fromAccountId: ids.account['Основная']!,
       categoryId: ids.category['Продукты']!,
     });
-  return { db, expense };
+  const same = {
+    type: 'expense',
+    fromAccountId: ids.account['Основная']!,
+    categoryId: ids.category['Продукты']!,
+  } as const;
+  return { db, expense, same };
 }
 
 describe('normalizeTagName и checkTagName', () => {
@@ -51,6 +59,28 @@ describe('createTag и listTags', () => {
     expect(await createTag(db, '#еда')).toEqual(first);
     expect(await createTag(db, ' ЕДА ')).toEqual(first);
     expect(await listTags(db)).toHaveLength(1);
+  });
+
+  it('одновременные вызовы с разным регистром создают один тег', async () => {
+    const { db } = await setup();
+    const [first, second] = await Promise.all([createTag(db, 'Еда'), createTag(db, 'еда')]);
+    expect(second).toEqual(first);
+    expect(await listTags(db)).toEqual([first]);
+  });
+
+  it('одновременные вызовы с одним названием не падают на UNIQUE', async () => {
+    const { db } = await setup();
+    const results = await Promise.all([createTag(db, 'дом'), createTag(db, 'дом'), createTag(db, '#дом')]);
+    expect(new Set(results.map((tag) => tag.id)).size).toBe(1);
+    expect(await listTags(db)).toHaveLength(1);
+  });
+
+  it('сбой одного вызова не ломает очередь: следующий создаётся', async () => {
+    const { db } = await setup();
+    await expect(createTag(db, '   ')).rejects.toThrow(RangeError);
+    const [bad, good] = await Promise.allSettled([createTag(db, 'я'.repeat(31)), createTag(db, 'отпуск')]);
+    expect(bad.status).toBe('rejected');
+    expect(good).toMatchObject({ status: 'fulfilled', value: { name: 'отпуск' } });
   });
 
   it('некорректное название — RangeError', async () => {
@@ -113,6 +143,68 @@ describe('setTransactionTags и теги в истории', () => {
     const a = await createTag(db, 'а');
     await setTransactionTags(db, id, [a.id]);
     await expect(setTransactionTags(db, id, ['нет-такого'])).rejects.toThrow();
+    expect((await listTransactions(db, RANGE))[0]!.tags).toEqual([a]);
+  });
+});
+
+describe('updateTransaction с тегами', () => {
+  it('правка и теги — одной записью: теги заменяются вместе с суммой', async () => {
+    const { db, expense, same } = await setup();
+    const id = expense();
+    const a = await createTag(db, 'а');
+    const b = await createTag(db, 'б');
+    await setTransactionTags(db, id, [a.id]);
+    expect(await updateTransaction(db, id, { ...same, amount: 250 }, [b.id])).toBe(true);
+    const [row] = await listTransactions(db, RANGE);
+    expect(row).toMatchObject({ amount: 250, tags: [b] });
+  });
+
+  it('сбой тегов откатывает и правку: частичной записи нет', async () => {
+    const { db, expense, same } = await setup();
+    const id = expense();
+    const a = await createTag(db, 'а');
+    await setTransactionTags(db, id, [a.id]);
+    await expect(updateTransaction(db, id, { ...same, amount: 250 }, ['нет-такого-тега'])).rejects.toThrow();
+    const [row] = await listTransactions(db, RANGE);
+    expect(row).toMatchObject({ amount: 100, tags: [a] });
+  });
+
+  it('набор тегов не передан — теги не трогаются', async () => {
+    const { db, expense, same } = await setup();
+    const id = expense();
+    const a = await createTag(db, 'а');
+    await setTransactionTags(db, id, [a.id]);
+    await updateTransaction(db, id, { ...same, amount: 250 });
+    expect((await listTransactions(db, RANGE))[0]!.tags).toEqual([a]);
+  });
+
+  it('тот же набор (в другом порядке) не пересоздаёт связи: created_at сохраняется', async () => {
+    const { db, expense, same } = await setup();
+    const id = expense();
+    const a = await createTag(db, 'а');
+    const b = await createTag(db, 'б');
+    await setTransactionTags(db, id, [a.id, b.id]);
+    await db.update(transactionTags).set({ createdAt: 1 }).where(eq(transactionTags.transactionId, id));
+    await updateTransaction(db, id, { ...same, amount: 250 }, [b.id, a.id]);
+    const links = await db.select().from(transactionTags).where(eq(transactionTags.transactionId, id));
+    expect(links).toHaveLength(2);
+    expect(links.every((link) => link.createdAt === 1)).toBe(true);
+  });
+
+  it('операции нет или она другого вида: false, теги чужой операции не трогаются', async () => {
+    const { db, expense, same } = await setup();
+    const id = expense();
+    const a = await createTag(db, 'а');
+    await setTransactionTags(db, id, [a.id]);
+    expect(await updateTransaction(db, 'нет', { ...same, amount: 250 }, [])).toBe(false);
+    expect(
+      await updateTransaction(
+        db,
+        id,
+        { type: 'income', amount: 250, toAccountId: same.fromAccountId, categoryId: same.categoryId },
+        [],
+      ),
+    ).toBe(false);
     expect((await listTransactions(db, RANGE))[0]!.tags).toEqual([a]);
   });
 });

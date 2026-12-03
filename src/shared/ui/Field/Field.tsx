@@ -8,7 +8,15 @@ import { AppText } from '../AppText';
 
 export interface FieldProps extends Pick<
   TextInputProps,
-  'value' | 'onChangeText' | 'placeholder' | 'keyboardType' | 'maxLength' | 'autoFocus'
+  | 'value'
+  | 'onChangeText'
+  | 'placeholder'
+  | 'keyboardType'
+  | 'maxLength'
+  | 'autoFocus'
+  | 'onBlur'
+  | 'onSubmitEditing'
+  | 'returnKeyType'
 > {
   label: string;
   /** Сообщение об ошибке под полем; пусто — ошибки нет. */

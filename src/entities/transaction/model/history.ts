@@ -6,7 +6,7 @@ import type { Db } from '@/shared/db/types';
 import type { Kopecks } from '@/shared/lib/money';
 import type { DateKey } from '@/shared/lib/period';
 
-import type { Tag } from './tags';
+import { compareTagNames, type Tag } from './tags';
 
 /** Счёт или категория в строке истории: хватает для показа (имя, значок, цвет), в том числе у архивных. */
 export interface HistoryParty {
@@ -127,7 +127,7 @@ export async function listTransactions(
     fromAccount: party(r.fromId, r.fromName, r.fromIcon, r.fromColor),
     toAccount: party(r.toId, r.toName, r.toIcon, r.toColor),
     category: party(r.categoryId, r.categoryName, r.categoryIcon, r.categoryColor),
-    tags: (tagsByTransaction.get(r.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+    tags: (tagsByTransaction.get(r.id) ?? []).sort(compareTagNames),
   }));
 }
 

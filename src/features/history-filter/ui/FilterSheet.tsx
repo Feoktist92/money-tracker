@@ -44,8 +44,9 @@ const SCOPES = [
 ] as const;
 
 /**
- * Шторка «Фильтры» во весь экран: тип, период, счета, категории, сумма «от / до». Форма держит черновик и отдаёт
+ * Шторка «Фильтры» во весь экран: тип, период, счета, категории, теги, сумма «от / до». Форма держит черновик и отдаёт
  * фильтр только по «Применить»; «Назад» закрывает шторку без изменений. О базе не знает: варианты приходят пропсами.
+ * Ошибка суммы показывается, когда из поля ушли: иначе она (live region) появлялась и озвучивалась бы на каждую цифру.
  */
 export function FilterSheet({ visible, ...props }: FilterSheetProps) {
   return (
@@ -74,9 +75,11 @@ function FilterForm({
   const [draft, setDraft] = useState<FilterDraft>(() => draftFromFilter(value));
   // На Android 16 окно не сжимается: пока открыта клавиатура, кнопки оказались бы под ней, поэтому прячем их до «OK» или «Назад»
   const keyboardOpen = useKeyboardInset() > 0;
+  const [touched, setTouched] = useState({ amountMin: false, amountMax: false });
   const patch = (changes: Partial<FilterDraft>) => setDraft((current) => ({ ...current, ...changes }));
   const validation = validateFilterDraft(draft);
   const errors = validation.ok ? {} : validation.errors;
+  const touch = (field: 'amountMin' | 'amountMax') => setTouched((current) => ({ ...current, [field]: true }));
 
   return (
     <Screen bottomInset>
@@ -123,7 +126,8 @@ function FilterForm({
               keyboardType="numeric"
               value={draft.amountMin}
               onChangeText={(amountMin) => patch({ amountMin })}
-              error={errors.amountMin}
+              onBlur={() => touch('amountMin')}
+              error={touched.amountMin ? errors.amountMin : undefined}
             />
           </View>
           <View style={styles.amount}>
@@ -132,7 +136,8 @@ function FilterForm({
               keyboardType="numeric"
               value={draft.amountMax}
               onChangeText={(amountMax) => patch({ amountMax })}
-              error={errors.amountMax}
+              onBlur={() => touch('amountMax')}
+              error={touched.amountMax ? errors.amountMax : undefined}
             />
           </View>
         </View>

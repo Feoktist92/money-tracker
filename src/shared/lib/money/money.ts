@@ -40,6 +40,17 @@ export function parseMoney(text: string): Kopecks | null {
   return minus && value !== 0 ? -value : value;
 }
 
+/**
+ * Сумма по модулю так, как её набирают и как её понимает `parseMoney`: без пробелов, знака и валюты;
+ * копейки только если они есть. 124000 → «1240», 124050 → «1240,50».
+ */
+export function formatPlainRubles(v: Kopecks): string {
+  assertKopecks(v);
+  const abs = Math.abs(v);
+  const kopecks = abs % 100;
+  return `${Math.floor(abs / 100)}${kopecks === 0 ? '' : `,${String(kopecks).padStart(2, '0')}`}`;
+}
+
 /** Деление на равные части, остаток отбрасывается (округление к нулю). */
 export function divideKopecks(total: Kopecks, parts: number): Kopecks {
   assertKopecks(total);

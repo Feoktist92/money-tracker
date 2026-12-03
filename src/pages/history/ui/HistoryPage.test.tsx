@@ -315,6 +315,67 @@ describe('HistoryPage', () => {
     });
   });
 
+  describe('шторка правки: данные и сбои', () => {
+    it('«сегодня» для календаря берётся в момент открытия правки, а не из последней загрузки списка', async () => {
+      const { rowNode } = await mount();
+      // списку «сегодня» известно с момента загрузки; сутки спустя без изменений в базе он не перечитывается
+      jest.useFakeTimers({
+        now: new Date(2031, 0, 15, 12),
+        doNotFake: [
+          'hrtime',
+          'nextTick',
+          'performance',
+          'queueMicrotask',
+          'requestAnimationFrame',
+          'cancelAnimationFrame',
+          'requestIdleCallback',
+          'cancelIdleCallback',
+          'setImmediate',
+          'clearImmediate',
+          'setInterval',
+          'clearInterval',
+          'setTimeout',
+          'clearTimeout',
+        ],
+      });
+      try {
+        await act(async () => rowNode('Продукты').props.onPress());
+        expect(useEntryStore.getState().edit?.today).toBe('2031-01-15');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('сбой тегов при сохранении откатывает и правку: ошибка, сумма прежняя, шторка остаётся открытой', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      const { rowNode, byLabel } = await mount();
+      await act(async () => rowNode('Продукты').props.onPress());
+      act(() => {
+        useEntryStore.getState().press('back');
+        useEntryStore.getState().press('5');
+        useEntryStore.getState().setTagIds(['нет-такого-тега']);
+      });
+      await act(async () => byLabel(`Сохранить ${MINUS}1${NB}245${NB}₽`)!.props.onPress());
+      expect(alert).toHaveBeenCalledWith('Не удалось сохранить', 'Попробуйте ещё раз.');
+      const row = await db.select().from(transactions).where(eq(transactions.id, foodId)).get();
+      expect(row?.amount).toBe(124000);
+      expect(useEntryStore.getState().edit?.id).toBe(foodId);
+    });
+
+    it('варианты не загрузились: счёт, категория и теги не предлагаются, а не помечаются «в архиве»', async () => {
+      const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { rowNode, byLabel, texts } = await mount();
+      jest.spyOn(db, 'select').mockImplementation(() => {
+        throw new Error('база недоступна');
+      });
+      await act(async () => rowNode('Продукты').props.onPress());
+      expect(byLabel('Счёт и категория: Основная → Продукты, изменить')).toBeUndefined();
+      expect(byLabel('Добавить теги')).toBeUndefined();
+      expect(texts()).toContain('Основная → Продукты');
+      expect(log).toHaveBeenCalled();
+    });
+  });
+
   describe('теги', () => {
     it('теги операции видны во второй строке после комментария', async () => {
       const tag = await createTag(db, 'еда');

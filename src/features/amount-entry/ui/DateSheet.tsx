@@ -70,7 +70,7 @@ export function DateSheet({
           disabled={false}
           onPress={() => setMonth((current) => shiftPeriod(current, -1))}
         />
-        <AppText variant="titleApp" accessibilityRole="header" style={styles.title}>
+        <AppText variant="titleApp" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>
           {monthTitle(month)}
         </AppText>
         <MonthArrow
@@ -100,7 +100,7 @@ export function DateSheet({
               <Pressable
                 key={date}
                 accessibilityRole="button"
-                accessibilityLabel={longDate(date)}
+                accessibilityLabel={isToday ? `${longDate(date)}, сегодня` : longDate(date)}
                 accessibilityState={{ selected, disabled: future }}
                 disabled={future}
                 onPress={() => {

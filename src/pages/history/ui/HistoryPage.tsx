@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useDeferredValue, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { activeFilterCount, filterRows, summarizePeriod } from '@/entities/transaction';
@@ -13,9 +13,12 @@ import { useHistoryOptions } from '../model/useHistoryOptions';
 import { useHistoryScreen } from '../model/useHistoryScreen';
 import { useHistorySearch } from '../model/useHistorySearch';
 
+/** Варианты формы фильтров, пока они не загружены (шторка фильтров открывается раньше, чем приходят данные). */
+const NO_OPTIONS = { accounts: [], expenseCategories: [], incomeCategories: [], tags: [] };
+
 /**
- * Вкладка «Операции»: период, поиск и фильтры, список по дням со сводкой найденного, правка суммы шторкой, удаление
- * свайпом с отменой.
+ * Вкладка «Операции»: период, поиск и фильтры, список по дням со сводкой найденного, правка операции шторкой (сумма,
+ * комментарий, дата, счёт, категория, теги), удаление свайпом с отменой.
  */
 export function HistoryPage() {
   const search = useHistorySearch();
@@ -23,11 +26,10 @@ export function HistoryPage() {
   const { data, error, canGoNext, goPrev, goNext } = useHistoryScreen(allTime);
   const editing = useEntryStore((state) => state.edit !== null);
   const options = useHistoryOptions(search.sheetOpen || editing);
-  const actions = useHistoryActions(data?.today);
-  const rows = useMemo(
-    () => (data ? filterRows(data.rows, search.filter, search.query) : []),
-    [data, search.filter, search.query],
-  );
+  const actions = useHistoryActions();
+  // Запрос применяется с отсрочкой: поле отзывчиво, а список «за всё время» пересчитывается не на каждую букву
+  const query = useDeferredValue(search.query);
+  const rows = useMemo(() => (data ? filterRows(data.rows, search.filter, query) : []), [data, search.filter, query]);
   const summary = useMemo(() => summarizePeriod(rows), [rows]);
   useEffect(() => {
     if (error) console.error(error);
@@ -42,7 +44,7 @@ export function HistoryPage() {
       </Screen>
     );
   }
-  const filtering = search.query.trim() !== '' || activeFilterCount({ ...search.filter, allTime: false }) > 0;
+  const filtering = query.trim() !== '' || activeFilterCount({ ...search.filter, allTime: false }) > 0;
   const dragHint = 'Перетащите монету на плитку на главном экране, чтобы записать расход.';
   const empty = filtering
     ? { title: 'Ничего не найдено', hint: 'Измените запрос или сбросьте фильтры.' }
@@ -80,15 +82,15 @@ export function HistoryPage() {
         mode="edit"
         info={{}}
         recent={[]}
-        choices={options.choices}
-        tags={options.tags}
-        onCreateTag={actions.addTag}
+        choices={options?.choices}
+        tags={options?.tags}
+        onCreateTag={options ? actions.addTag : undefined}
         onRecord={(draft) => void actions.save(draft)}
       />
       <FilterSheet
         visible={search.sheetOpen}
         value={search.filter}
-        {...options.filter}
+        {...(options?.filter ?? NO_OPTIONS)}
         onApply={search.applyFilter}
         onClose={search.closeSheet}
       />

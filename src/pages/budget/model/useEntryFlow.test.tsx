@@ -163,6 +163,20 @@ describe('useEntryFlow', () => {
     unmount();
   });
 
+  it('сбой тегов после записи тихий: операция записана, отмена показана, ошибки пользователю нет', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const session = expenseSession();
+    const { flow, unmount } = await mountFlow();
+    act(() => useEntryStore.getState().open(session));
+    await act(async () => flow.current!.record({ ...draftOf(session), tagIds: ['нет-такого-тега'] }));
+    const written = await rows();
+    expect(written).toHaveLength(1);
+    expect(useUndoStore.getState().entry?.id).toBe(written[0]!.id);
+    expect(useEntryStore.getState().session).toBeNull();
+    expect(alert).not.toHaveBeenCalled();
+    unmount();
+  });
+
   it('addTag создаёт тег и возвращает существующий при повторе', async () => {
     const { flow, unmount } = await mountFlow();
     const first = await flow.current!.addTag('#отпуск');

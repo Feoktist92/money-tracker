@@ -1,28 +1,22 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { Alert } from 'react-native';
 
-import {
-  createTag,
-  type HistoryRow,
-  setTransactionTags,
-  softDeleteTransaction,
-  updateTransaction,
-} from '@/entities/transaction';
+import { createTag, type HistoryRow, softDeleteTransaction, updateTransaction } from '@/entities/transaction';
 import { buildPatch, type EntryDraft, useEntryStore, useUndoStore } from '@/features/amount-entry';
 import { db } from '@/shared/db/client';
-import type { DateKey } from '@/shared/lib/period';
+import { toDateKey } from '@/shared/lib/period';
 import { rowView } from '@/widgets/history-list';
 
 import { editFromRow, sessionFromRow } from './historySession';
 
-/** Действия над строкой истории: правка суммы и комментария через шторку, удаление с отменой. */
-export function useHistoryActions(today: DateKey | undefined) {
+/**
+ * Действия над строкой истории: правка (сумма, комментарий, дата, счёт, категория, теги) через шторку, удаление с
+ * отменой, создание тега. «Сегодня» берётся в момент действия, а не из последней загрузки списка: после полуночи без
+ * изменений в базе список не перечитывается, и устаревшая дата делала бы сегодняшний день «будущим» в календаре.
+ */
+export function useHistoryActions() {
   // Повторное «Сохранить» или «Удалить», пока запись идёт, не должно сработать дважды
   const busy = useRef(false);
-  const todayRef = useRef(today);
-  useEffect(() => {
-    todayRef.current = today;
-  }, [today]);
 
   const open = useCallback((row: HistoryRow) => {
     const session = sessionFromRow(row);
@@ -30,15 +24,15 @@ export function useHistoryActions(today: DateKey | undefined) {
       Alert.alert('Операцию нельзя изменить', 'Счёт или категория этой операции не найдены.');
       return;
     }
-    useEntryStore.getState().open(session, editFromRow(row, todayRef.current ?? row.date));
+    useEntryStore.getState().open(session, editFromRow(row, toDateKey(new Date())));
   }, []);
 
   const save = useCallback(async (draft: EntryDraft) => {
     if (!draft.editId || busy.current) return;
     busy.current = true;
     try {
-      const updated = await updateTransaction(db, draft.editId, buildPatch(draft));
-      if (updated) await setTransactionTags(db, draft.editId, draft.tagIds);
+      // Правка и теги — одной транзакцией базы: сбой тегов откатывает и правку
+      const updated = await updateTransaction(db, draft.editId, buildPatch(draft), draft.tagIds);
       if (!updated) Alert.alert('Операция уже удалена', 'Изменения не сохранены.');
       // За время записи шторку могли закрыть или открыть для другой операции — чужую не закрываем
       const { edit, close } = useEntryStore.getState();
@@ -55,9 +49,7 @@ export function useHistoryActions(today: DateKey | undefined) {
     busy.current = true;
     try {
       await softDeleteTransaction(db, row.id);
-      useUndoStore
-        .getState()
-        .show({ id: row.id, kind: 'deleted', label: rowView(row, todayRef.current ?? row.date).label });
+      useUndoStore.getState().show({ id: row.id, kind: 'deleted', label: rowView(row, toDateKey(new Date())).label });
     } catch {
       Alert.alert('Не удалось удалить', 'Попробуйте ещё раз.');
     } finally {
