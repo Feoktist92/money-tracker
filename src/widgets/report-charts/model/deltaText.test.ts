@@ -2,7 +2,7 @@ import { delta } from '@/shared/lib/report';
 
 import { deltaSentence, deltaShort, deltaSpoken, deltaTone } from './deltaText';
 
-const NB = ' ';
+const NB = '\u00A0';
 const MINUS = '−';
 
 describe('deltaSentence', () => {
@@ -14,6 +14,11 @@ describe('deltaSentence', () => {
 
   it('меньше: знак процента «−»', () => {
     expect(deltaSentence(delta(800_00, 1_000_00), 'в ноябре')).toBe(`На 200${NB}₽ меньше, чем в ноябре (${MINUS}20%)`);
+  });
+
+  it('изменение меньше процента: «<1%», а не «0%»', () => {
+    expect(deltaSentence(delta(100_100, 100_000), 'в ноябре')).toBe(`На 1${NB}₽ больше, чем в ноябре (<1%)`);
+    expect(deltaSentence(delta(99_900, 100_000), 'в ноябре')).toBe(`На 1${NB}₽ меньше, чем в ноябре (<1%)`);
   });
 
   it('без изменений: «Как …»', () => {

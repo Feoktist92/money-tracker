@@ -14,8 +14,8 @@ export interface BreakdownRow {
   title: string;
   /** Вторая строка: «3 операции». */
   subtitle?: string;
-  /** Цвет маркера: тот же, что у сегмента кольца. */
-  marker: string;
+  /** Цвет маркера: тот же, что у сегмента кольца; 'transparent' — место под маркер сохраняется (строка без сегмента), null — маркера нет (теги). */
+  marker: string | null;
   /** Значок категории в кружке её цвета; у тегов нет. */
   icon?: { name: string; tile: string; strong: string };
   amount: Kopecks;
@@ -42,7 +42,7 @@ export function BreakdownList({ rows, type }: { rows: readonly BreakdownRow[]; t
         const deltaColor = tone === 'bad' ? t.over.text : tone === 'good' ? t.accent : t.inkSecondary;
         const body = (
           <>
-            <View style={[styles.marker, { backgroundColor: row.marker }]} />
+            {row.marker === null ? null : <View style={[styles.marker, { backgroundColor: row.marker }]} />}
             {row.icon ? (
               <View style={[styles.badge, { backgroundColor: row.icon.tile }]}>
                 <AppIcon name={row.icon.name} size={18} color={row.icon.strong} />
@@ -62,7 +62,7 @@ export function BreakdownList({ rows, type }: { rows: readonly BreakdownRow[]; t
               <AppText variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {formatMoney(row.amount, { kopecks: 'auto' })}
               </AppText>
-              <AppText variant="caption" color={t.inkSecondary} numberOfLines={1}>
+              <AppText variant="caption" color={t.inkSecondary} numberOfLines={2} style={styles.numbersCaption}>
                 {`${row.share}%`}
                 {row.delta && row.delta.direction !== 'same' ? (
                   <AppText variant="caption" color={deltaColor}>
@@ -107,4 +107,5 @@ const styles = StyleSheet.create({
   badge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 2 },
   numbers: { alignItems: 'flex-end', gap: 2, maxWidth: '48%' },
+  numbersCaption: { textAlign: 'right' },
 });

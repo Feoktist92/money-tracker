@@ -5,7 +5,7 @@ import { delta } from '@/shared/lib/report';
 
 import { type BreakdownRow, BreakdownList } from './BreakdownList';
 
-const NB = ' ';
+const NB = '\u00A0';
 const row = (patch: Partial<BreakdownRow> = {}): BreakdownRow => ({
   key: 'food',
   title: 'Продукты',

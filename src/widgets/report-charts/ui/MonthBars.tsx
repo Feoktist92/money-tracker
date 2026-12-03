@@ -6,7 +6,7 @@ import { AppText } from '@/shared/ui/AppText';
 
 export interface MonthBar {
   period: PeriodKey;
-  /** Короткая подпись под столбцами: «Дек», «10 дек». */
+  /** Короткая подпись под столбцами: «Дек» (при старте периода не с 1-го — месяц, в котором он начался). */
   label: string;
   expense: number;
   income: number;
@@ -18,7 +18,7 @@ export interface MonthBar {
 const MIN_BAR = 2;
 
 /**
- * Расходы и доходы по периодам парами столбцов; выбранный период выделен. Высота столбцов пропорциональна наибольшей
+ * Расходы и доходы по периодам парами столбцов (колонка ≥ 48 dp на экране шире 300 dp); выбранный период выделен. Высота столбцов пропорциональна наибольшей
  * сумме среди всех показанных. Нажатие на столбец выбирает период. Суммы на столбцах не подписаны (нет места): их
  * читает TalkBack, а для выбранного периода они есть в итоге страницы. Нулевой период — тонкая линия, не пустота.
  */
@@ -86,7 +86,7 @@ function Legend({ color, label }: { color: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 4 },
+  row: { flexDirection: 'row', gap: 2 },
   column: {
     flex: 1,
     minHeight: 48,

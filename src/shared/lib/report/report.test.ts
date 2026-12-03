@@ -82,6 +82,19 @@ describe('delta', () => {
     expect(delta(0, 400)).toEqual({ amount: -400, percent: -100, direction: 'down' });
   });
 
+  it('половины процента округляются симметрично: +1,5% → +2%, −1,5% → −2%', () => {
+    expect(delta(10_150, 10_000).percent).toBe(2);
+    expect(delta(9_850, 10_000).percent).toBe(-2);
+    expect(delta(10_050, 10_000).percent).toBe(1);
+    expect(delta(9_950, 10_000).percent).toBe(-1);
+  });
+
+  it('ничтожное изменение: процент 0, а направление не «поровну»; −0 не появляется', () => {
+    expect(delta(100_100, 100_000)).toEqual({ amount: 100, percent: 0, direction: 'up' });
+    expect(delta(99_900, 100_000)).toEqual({ amount: -100, percent: 0, direction: 'down' });
+    expect(Object.is(delta(99_900, 100_000).percent, -0)).toBe(false);
+  });
+
   it('процент округляется до целого', () => {
     expect(delta(1001, 1000).percent).toBe(0);
     expect(delta(1005, 1000).percent).toBe(1);

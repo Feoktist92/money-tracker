@@ -38,13 +38,23 @@ export interface CategoryBudgetData {
 type State = { data: CategoryBudgetData | null; error: Error | null; missing: boolean };
 
 /**
+ * Начальный `offset` из параметра маршрута `back` («на сколько периодов назад от текущего открыть»): отчёты открывают
+ * экран категории на выбранном периоде. Не целое число, отрицательное, слишком большое или массив — текущий период.
+ */
+export function offsetFromBack(back: string | string[] | undefined): number {
+  if (typeof back !== 'string' || !/^\d{1,3}$/.test(back)) return 0;
+  // 0 − n, а не −n: для back = '0' унарный минус дал бы −0
+  return 0 - Number(back);
+}
+
+/**
  * Данные и действия экрана категории. `offset` — на сколько периодов назад от текущего (0 — текущий): вперёд нельзя
  * дальше текущего. Перечитывается после каждого изменения базы, поэтому правка лимита или режима тут же меняет расчёт,
  * таблицу и (через общую базу) плитку на главном экране.
  */
-export function useCategoryBudget(categoryId: string | undefined) {
+export function useCategoryBudget(categoryId: string | undefined, initialOffset = 0) {
   const version = useDataVersion();
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useState(Math.min(0, initialOffset));
   const [state, setState] = useState<State>({ data: null, error: null, missing: false });
 
   useEffect(() => {

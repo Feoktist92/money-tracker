@@ -14,7 +14,7 @@ import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { OperationRow } from '@/widgets/history-list';
 
 import { goBack } from '@/shared/lib/navigation';
-import { useCategoryBudget } from '../model/useCategoryBudget';
+import { offsetFromBack, useCategoryBudget } from '../model/useCategoryBudget';
 
 /**
  * Экран категории расходов (макет C·5): расчёт выбранного месяца, лимиты (общий и на месяц), перенос остатка, таблица
@@ -23,8 +23,8 @@ import { useCategoryBudget } from '../model/useCategoryBudget';
  */
 export function CategoryBudgetPage() {
   const t = useTokens();
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const flow = useCategoryBudget(id);
+  const { id, back } = useLocalSearchParams<{ id?: string; back?: string }>();
+  const flow = useCategoryBudget(id, offsetFromBack(back));
   const { data, error } = flow;
   useEffect(() => {
     if (error) console.error(error);

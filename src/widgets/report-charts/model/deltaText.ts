@@ -14,8 +14,12 @@ export function deltaTone(delta: Delta, type: ReportType): DeltaTone {
 
 const money = (value: Kopecks) => formatMoney(Math.abs(value), { kopecks: 'auto' });
 
-/** Процент со знаком: «+11%», «−8%» (знак «−» типографский, как в суммах). */
-function signedPercent(percent: number): string {
+/**
+ * Процент со знаком: «+11%», «−8%» (знак «−» типографский, как в суммах). Изменение меньше процента при ненулевой
+ * сумме — «<1%», а не «0%» (ноль рядом с «больше на 1 ₽» вводил бы в заблуждение).
+ */
+function signedPercent(percent: number, direction: Delta['direction']): string {
+  if (percent === 0 && direction !== 'same') return '<1%';
   return `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent)}%`;
 }
 
@@ -26,7 +30,7 @@ function signedPercent(percent: number): string {
 export function deltaSentence(delta: Delta, than: string): string {
   if (delta.direction === 'same') return `Как ${than}`;
   const more = delta.direction === 'up';
-  const percent = delta.percent === null ? '' : ` (${signedPercent(delta.percent)})`;
+  const percent = delta.percent === null ? '' : ` (${signedPercent(delta.percent, delta.direction)})`;
   return `На ${money(delta.amount)} ${more ? 'больше' : 'меньше'}, чем ${than}${percent}`;
 }
 
