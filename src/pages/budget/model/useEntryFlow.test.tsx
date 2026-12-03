@@ -8,8 +8,9 @@ import { useEntryStore, useUndoStore } from '@/features/amount-entry';
 import type { EntryDraft, EntrySession } from '@/features/amount-entry';
 import { useDragStore } from '@/features/coin-drag';
 import { db } from '@/shared/db/client';
-import { transactions } from '@/shared/db/schema';
+import { transactions, transactionTags } from '@/shared/db/schema';
 import { insertTestTransaction, seededIds } from '@/shared/db/testing';
+import { createTag } from '@/entities/transaction';
 
 import { type EntryFlow, useEntryFlow } from './useEntryFlow';
 import type { BudgetPageData } from './useBudgetPage';
@@ -43,6 +44,7 @@ beforeAll(async () => {
     today: '2026-10-15',
     overview: { rows: [row] } as unknown as BudgetOverview,
     income: [],
+    tags: [],
     accounts: [
       { ...main(), icon: 'credit-card', color: 'violet', balance: 500_000 },
       { ...savings(), icon: 'piggy-bank', color: 'teal', balance: 1_000_000 },
@@ -81,7 +83,13 @@ async function mountFlow(): Promise<{ flow: { current: EntryFlow | null }; unmou
 }
 
 const expenseSession = (): EntrySession => ({ type: 'expense', account: main(), category: food() });
-const draftOf = (session: EntrySession, amount = 124_000): EntryDraft => ({ session, amount, dayOffset: 0, note: '' });
+const draftOf = (session: EntrySession, amount = 124_000): EntryDraft => ({
+  session,
+  amount,
+  dayOffset: 0,
+  note: '',
+  tagIds: [],
+});
 const rows = () => db.select().from(transactions);
 
 describe('useEntryFlow', () => {
@@ -140,6 +148,26 @@ describe('useEntryFlow', () => {
     expect(written[0]).toMatchObject({ type: 'expense', amount: 124_000, categoryId: food().id });
     expect(useUndoStore.getState().entry?.id).toBe(written[0]!.id);
     expect(useEntryStore.getState().session).toBeNull();
+    unmount();
+  });
+
+  it('«Записать» с тегами сохраняет их у новой операции', async () => {
+    const session = expenseSession();
+    const tag = await createTag(db, 'еда');
+    const { flow, unmount } = await mountFlow();
+    act(() => useEntryStore.getState().open(session));
+    await act(async () => flow.current!.record({ ...draftOf(session), tagIds: [tag.id] }));
+    const [written] = await rows();
+    const links = await db.select().from(transactionTags).where(eq(transactionTags.transactionId, written!.id));
+    expect(links.map((link) => link.tagId)).toEqual([tag.id]);
+    unmount();
+  });
+
+  it('addTag создаёт тег и возвращает существующий при повторе', async () => {
+    const { flow, unmount } = await mountFlow();
+    const first = await flow.current!.addTag('#отпуск');
+    expect(first.name).toBe('отпуск');
+    expect(await flow.current!.addTag('ОТПУСК')).toEqual(first);
     unmount();
   });
 

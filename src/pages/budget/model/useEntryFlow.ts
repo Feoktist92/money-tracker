@@ -3,7 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import type { BudgetRow } from '@/entities/budget';
-import { addTransaction, getLastAccountForCategory, getRecentAmounts } from '@/entities/transaction';
+import {
+  addTransaction,
+  createTag,
+  getLastAccountForCategory,
+  getRecentAmounts,
+  setTransactionTags,
+} from '@/entities/transaction';
 import {
   buildTransaction,
   contextLabel,
@@ -31,6 +37,8 @@ export interface EntryFlow {
   /** Строка бюджета категории открытого расхода (для плитки-превью); undefined — доход, перевод или шторка закрыта. */
   previewRow: BudgetRow | undefined;
   record: (draft: EntryDraft) => Promise<void>;
+  /** Создаёт тег из шторки записи. */
+  addTag: (name: string) => Promise<{ id: string; name: string }>;
 }
 
 /**
@@ -92,6 +100,8 @@ export function useEntryFlow(data: BudgetPageData | null): EntryFlow {
     recording.current = true;
     try {
       const id = await addTransaction(db, buildTransaction(draft, toDateKey(new Date())));
+      // Операция уже записана: сбой тегов не должен выглядеть как сбой записи, поэтому он отдельный и тихий
+      if (draft.tagIds.length > 0) await setTransactionTags(db, id, draft.tagIds).catch(() => undefined);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       useUndoStore
         .getState()
@@ -105,9 +115,11 @@ export function useEntryFlow(data: BudgetPageData | null): EntryFlow {
     }
   }, []);
 
+  const addTag = useCallback((name: string) => createTag(db, name), []);
+
   const info = session && overview && accounts ? entryInfo(session, overview, accounts) : {};
   const previewRow =
     session?.type === 'expense' ? overview?.rows.find((row) => row.categoryId === session.category.id) : undefined;
 
-  return { openForTile, info, recent, previewRow, record };
+  return { openForTile, info, recent, previewRow, record, addTag };
 }

@@ -12,6 +12,8 @@ export interface HistoryFilter {
   accountIds: string[];
   /** Пусто — любые категории. Выбранные категории скрывают переводы: у них категории нет. */
   categoryIds: string[];
+  /** Пусто — любые теги. Подходит операция хотя бы с одним из выбранных тегов. */
+  tagIds: string[];
   /** Границы суммы операции включительно; null — без границы. */
   amountMin: Kopecks | null;
   amountMax: Kopecks | null;
@@ -23,18 +25,20 @@ export const EMPTY_FILTER: HistoryFilter = {
   type: 'all',
   accountIds: [],
   categoryIds: [],
+  tagIds: [],
   amountMin: null,
   amountMax: null,
   allTime: false,
 };
 
-/** Сколько групп условий задано (тип, период, счета, категории, сумма) — число на кнопке «Фильтры». */
+/** Сколько групп условий задано (тип, период, счета, категории, теги, сумма) — число на кнопке «Фильтры». */
 export function activeFilterCount(filter: HistoryFilter): number {
   return (
     (filter.type !== 'all' ? 1 : 0) +
     (filter.allTime ? 1 : 0) +
     (filter.accountIds.length > 0 ? 1 : 0) +
     (filter.categoryIds.length > 0 ? 1 : 0) +
+    (filter.tagIds.length > 0 ? 1 : 0) +
     (filter.amountMin !== null || filter.amountMax !== null ? 1 : 0)
   );
 }
@@ -57,7 +61,9 @@ function queryWords(query: string): string[] {
 
 function matchesWords(row: HistoryRow, words: readonly string[]): boolean {
   const text = normalize(
-    [row.note, row.category?.name, row.fromAccount?.name, row.toAccount?.name].filter(Boolean).join('\n'),
+    [row.note, row.category?.name, row.fromAccount?.name, row.toAccount?.name, ...row.tags.map((tag) => tag.name)]
+      .filter(Boolean)
+      .join('\n'),
   );
   const amount = amountText(row.amount);
   return words.every((word) => text.includes(word) || amount.includes(word));
@@ -75,6 +81,7 @@ function matchesFilter(row: HistoryRow, filter: HistoryFilter): boolean {
     return false;
   }
   if (filter.categoryIds.length > 0 && !(row.category && filter.categoryIds.includes(row.category.id))) return false;
+  if (filter.tagIds.length > 0 && !row.tags.some((tag) => filter.tagIds.includes(tag.id))) return false;
   if (filter.amountMin !== null && row.amount < filter.amountMin) return false;
   if (filter.amountMax !== null && row.amount > filter.amountMax) return false;
   return true;
@@ -82,7 +89,7 @@ function matchesFilter(row: HistoryRow, filter: HistoryFilter): boolean {
 
 /**
  * Поиск и фильтры над загруженными строками: все условия через «И». Слова запроса ищутся подстрокой в комментарии,
- * названиях категории и счетов и в сумме; операция должна содержать каждое слово. Без условий возвращает тот же массив.
+ * названиях категории, счетов и тегов и в сумме; операция должна содержать каждое слово. Без условий возвращает тот же массив.
  */
 export function filterRows(rows: readonly HistoryRow[], filter: HistoryFilter, query: string): readonly HistoryRow[] {
   const words = queryWords(query);

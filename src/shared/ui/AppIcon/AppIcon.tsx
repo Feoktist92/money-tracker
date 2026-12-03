@@ -54,6 +54,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Tag,
   TrendingUp,
   Trash2,
   Tv,
@@ -128,6 +129,7 @@ export const ICONS: Readonly<Record<string, LucideIcon>> = {
   search: Search,
   x: X,
   'sliders-horizontal': SlidersHorizontal,
+  tag: Tag,
 };
 
 /** Русские названия значков для TalkBack (подписи кнопок выбора значка): по одному на каждый ключ ICONS. */
@@ -193,6 +195,7 @@ export const ICON_NAMES: Readonly<Record<string, string>> = {
   search: 'лупа',
   x: 'крестик',
   'sliders-horizontal': 'фильтры',
+  tag: 'метка',
 };
 
 /** Значки, из которых выбирают для счёта (accounts.icon). */

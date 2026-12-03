@@ -17,12 +17,16 @@ const row = (patch: Partial<HistoryRow> & Pick<HistoryRow, 'id'>): HistoryRow =>
   fromAccount: MAIN,
   toAccount: null,
   category: FOOD,
+  tags: [],
   ...patch,
 });
 
+const EAT = { id: 't1', name: 'еда' };
+const HOME = { id: 't2', name: 'дом' };
+
 const rows: HistoryRow[] = [
-  row({ id: 'food', amount: 124000, note: 'Пятёрочка, молоко' }),
-  row({ id: 'cafe', amount: 35050, category: CAFE, note: 'Кофе Ёлка' }),
+  row({ id: 'food', amount: 124000, note: 'Пятёрочка, молоко', tags: [EAT, HOME] }),
+  row({ id: 'cafe', amount: 35050, category: CAFE, note: 'Кофе Ёлка', tags: [EAT] }),
   row({ id: 'salary', type: 'income', amount: 5_000_000, fromAccount: null, toAccount: MAIN, category: SALARY }),
   row({ id: 'move', type: 'transfer', amount: 100_000, fromAccount: MAIN, toAccount: SAVINGS, category: null }),
 ];
@@ -65,6 +69,11 @@ describe('filterRows: поиск', () => {
     expect(ids(filterRows(rows, EMPTY_FILTER, 'кофе молоко'))).toEqual([]);
   });
 
+  it('по названию тега, с «#» или без', () => {
+    expect(ids(filterRows(rows, EMPTY_FILTER, 'дом'))).toEqual(['food']);
+    expect(ids(filterRows(rows, EMPTY_FILTER, 'еда'))).toEqual(['food', 'cafe']);
+  });
+
   it('ничего не нашлось — пустой список', () => {
     expect(filterRows(rows, EMPTY_FILTER, 'такси')).toEqual([]);
   });
@@ -86,6 +95,13 @@ describe('filterRows: фильтры', () => {
   it('по категории: несколько вариантов сразу, переводы скрываются', () => {
     expect(ids(filterRows(rows, filter({ categoryIds: ['c2', 'c3'] }), ''))).toEqual(['cafe', 'salary']);
     expect(ids(filterRows(rows, filter({ categoryIds: ['c1', 'c2', 'c3'] }), ''))).not.toContain('move');
+  });
+
+  it('по тегам: подходит операция хотя бы с одним из выбранных, без тегов не подходят', () => {
+    expect(ids(filterRows(rows, filter({ tagIds: ['t2'] }), ''))).toEqual(['food']);
+    expect(ids(filterRows(rows, filter({ tagIds: ['t1'] }), ''))).toEqual(['food', 'cafe']);
+    expect(ids(filterRows(rows, filter({ tagIds: ['t2', 't1'] }), ''))).toEqual(['food', 'cafe']);
+    expect(ids(filterRows(rows, filter({ tagIds: ['нет'] }), ''))).toEqual([]);
   });
 
   it('по сумме включительно, можно задать одну границу', () => {
@@ -113,6 +129,7 @@ describe('activeFilterCount', () => {
     expect(activeFilterCount(EMPTY_FILTER)).toBe(0);
     expect(activeFilterCount(filter({ type: 'income' }))).toBe(1);
     expect(activeFilterCount(filter({ accountIds: ['a1', 'a2'], categoryIds: ['c1'] }))).toBe(2);
+    expect(activeFilterCount(filter({ tagIds: ['t1', 't2'] }))).toBe(1);
     expect(activeFilterCount(filter({ amountMin: 1 }))).toBe(1);
     expect(activeFilterCount(filter({ amountMin: 1, amountMax: 2 }))).toBe(1);
     expect(
@@ -120,11 +137,12 @@ describe('activeFilterCount', () => {
         type: 'expense',
         accountIds: ['a1'],
         categoryIds: ['c1'],
+        tagIds: ['t1'],
         amountMin: 1,
         amountMax: null,
         allTime: true,
       }),
-    ).toBe(5);
+    ).toBe(6);
   });
 });
 

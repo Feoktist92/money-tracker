@@ -81,6 +81,8 @@ export function HistoryPage() {
         info={{}}
         recent={[]}
         choices={options.choices}
+        tags={options.tags}
+        onCreateTag={actions.addTag}
         onRecord={(draft) => void actions.save(draft)}
       />
       <FilterSheet

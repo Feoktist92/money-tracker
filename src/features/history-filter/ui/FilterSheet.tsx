@@ -25,6 +25,8 @@ export interface FilterSheetProps {
   accounts: readonly FilterOption[];
   expenseCategories: readonly FilterOption[];
   incomeCategories: readonly FilterOption[];
+  /** Все теги; без них раздел «Теги» не показывается. */
+  tags?: readonly FilterOption[];
   onApply: (filter: HistoryFilter) => void;
   onClose: () => void;
 }
@@ -65,6 +67,7 @@ function FilterForm({
   accounts,
   expenseCategories,
   incomeCategories,
+  tags = [],
   onApply,
   onClose,
 }: Omit<FilterSheetProps, 'visible'>) {
@@ -109,6 +112,9 @@ function FilterForm({
             values={draft.categoryIds}
             onChange={(categoryIds) => patch({ categoryIds })}
           />
+        ) : null}
+        {tags.length > 0 ? (
+          <MultiChips label="Теги" options={tags} values={draft.tagIds} onChange={(tagIds) => patch({ tagIds })} />
         ) : null}
         <View style={styles.amounts}>
           <View style={styles.amount}>

@@ -8,11 +8,11 @@ export type AmountTone = 'expense' | 'income' | 'transfer';
 export interface RowView {
   /** Главная строка: название категории; у перевода — «Перевод». */
   title: string;
-  /** Вторая строка: «Основная · комментарий»; у перевода «Основная → Накопления». Пустая часть пропускается. */
+  /** Вторая строка: «Основная · комментарий · #тег #тег»; у перевода «Основная → Накопления». Пустая часть пропускается. */
   subtitle: string;
   amountText: string;
   tone: AmountTone;
-  /** Для TalkBack: «Продукты, Основная, расход 1 240 рублей, 30 октября, комментарий: …». */
+  /** Для TalkBack: «Продукты, Основная, расход 1 240 рублей, 30 октября, комментарий: …, теги: еда, дом». */
   label: string;
 }
 
@@ -66,13 +66,15 @@ export function rowView(row: HistoryRow, today: DateKey): RowView {
     kind = 'расход';
   }
 
-  const subtitle = [accountPart, note].filter(Boolean).join(' · ');
+  const tagNames = row.tags.map((tag) => tag.name);
+  const subtitle = [accountPart, note, tagNames.map((name) => `#${name}`).join(' ')].filter(Boolean).join(' · ');
   const label = [
     title,
     accountPart,
     `${kind} ${spoken(row.amount)}`,
     dayLabel(row.date, today),
     note && `комментарий: ${note}`,
+    tagNames.length > 0 && `теги: ${tagNames.join(', ')}`,
   ]
     .filter(Boolean)
     .join(', ');

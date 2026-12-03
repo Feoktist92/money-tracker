@@ -1,10 +1,12 @@
 import { and, desc, eq, gte, isNull, lt } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 
-import { accounts, categories, transactions } from '@/shared/db/schema';
+import { accounts, categories, tags, transactionTags, transactions } from '@/shared/db/schema';
 import type { Db } from '@/shared/db/types';
 import type { Kopecks } from '@/shared/lib/money';
 import type { DateKey } from '@/shared/lib/period';
+
+import type { Tag } from './tags';
 
 /** Счёт или категория в строке истории: хватает для показа (имя, значок, цвет), в том числе у архивных. */
 export interface HistoryParty {
@@ -27,6 +29,8 @@ export interface HistoryRow {
   toAccount: HistoryParty | null;
   /** Категория расхода или дохода; у перевода нет. */
   category: HistoryParty | null;
+  /** Теги операции по алфавиту; пусто, если их нет. */
+  tags: Tag[];
 }
 
 export interface DaySection {
@@ -93,6 +97,26 @@ export async function listTransactions(
     )
     .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id));
 
+  // Теги тех же операций одним запросом по тому же диапазону (без `IN (...)`: список «за всё время» бывает большим)
+  const links = await db
+    .select({ transactionId: transactionTags.transactionId, id: tags.id, name: tags.name })
+    .from(transactionTags)
+    .innerJoin(tags, eq(transactionTags.tagId, tags.id))
+    .innerJoin(transactions, eq(transactionTags.transactionId, transactions.id))
+    .where(
+      and(
+        isNull(transactions.deletedAt),
+        gte(transactions.date, range.start),
+        lt(transactions.date, range.endExclusive),
+      ),
+    );
+  const tagsByTransaction = new Map<string, Tag[]>();
+  for (const { transactionId, id, name } of links) {
+    const list = tagsByTransaction.get(transactionId) ?? [];
+    list.push({ id, name });
+    tagsByTransaction.set(transactionId, list);
+  }
+
   return rows.map((r) => ({
     id: r.id,
     type: r.type,
@@ -103,6 +127,7 @@ export async function listTransactions(
     fromAccount: party(r.fromId, r.fromName, r.fromIcon, r.fromColor),
     toAccount: party(r.toId, r.toName, r.toIcon, r.toColor),
     category: party(r.categoryId, r.categoryName, r.categoryIcon, r.categoryColor),
+    tags: (tagsByTransaction.get(r.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, 'ru')),
   }));
 }
 

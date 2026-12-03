@@ -21,13 +21,17 @@ export function sessionFromRow(row: HistoryRow): EntrySession | null {
   return from && to ? { type: 'transfer', from, to } : null;
 }
 
-/** Что подставить в шторку при правке: id, дата операции, сегодня, текущая сумма и комментарий. */
-export function editFromRow(row: HistoryRow, today: DateKey): EntryEdit & { expression: string; note: string } {
+/** Что подставить в шторку при правке: id, дата операции, сегодня, текущая сумма, комментарий и теги. */
+export function editFromRow(
+  row: HistoryRow,
+  today: DateKey,
+): EntryEdit & { expression: string; note: string; tagIds: string[] } {
   return {
     id: row.id,
     date: row.date,
     today,
     expression: expressionFromKopecks(row.amount),
     note: row.note ?? '',
+    tagIds: row.tags.map((tag) => tag.id),
   };
 }

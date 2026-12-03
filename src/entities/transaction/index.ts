@@ -18,4 +18,13 @@ export {
   summarizePeriod,
 } from './model/history';
 export { activeFilterCount, ALL_TIME, EMPTY_FILTER, filterRows, type HistoryFilter } from './model/historyFilter';
+export {
+  checkTagName,
+  createTag,
+  listTags,
+  normalizeTagName,
+  setTransactionTags,
+  type Tag,
+  TAG_NAME_MAX,
+} from './model/tags';
 export { getLastAccountForCategory, getRecentAmounts } from './model/suggestions';
