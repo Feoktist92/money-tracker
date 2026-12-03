@@ -49,7 +49,7 @@ export function BudgetPage() {
       <Mosaic
         rows={overview.rows}
         carryFrom={carryFrom}
-        onTilePress={(row) => router.push(`/categories/edit?id=${encodeURIComponent(row.categoryId)}` as Href)}
+        onTilePress={(row) => router.push(`/categories/view?id=${encodeURIComponent(row.categoryId)}` as Href)}
         onTileQuickEntry={flow.openForTile}
         onAddCategory={() => router.push('/categories/edit?kind=expense' as Href)}
       />

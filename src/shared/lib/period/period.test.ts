@@ -4,6 +4,7 @@ import {
   dayLabel,
   daysLeftInPeriod,
   isDateKey,
+  isPeriodKey,
   longDate,
   monthGrid,
   monthNameGenitive,
@@ -204,5 +205,14 @@ describe('календарь месяца', () => {
     expect(monthOf('2026-10-30')).toBe('2026-10');
     expect(monthTitle('2026-10')).toBe('Октябрь 2026');
     expect(longDate('2026-10-05')).toBe('5 октября 2026');
+  });
+});
+
+describe('isPeriodKey', () => {
+  it('«ГГГГ-ММ» с месяцем 01–12', () => {
+    for (const ok of ['2026-10', '2026-01', '1999-12']) expect(isPeriodKey(ok)).toBe(true);
+    for (const bad of ['2026-13', '2026-00', '2026-1', '2026-10-05', '26-10', '', 'октябрь', ' 2026-10']) {
+      expect(isPeriodKey(bad)).toBe(false);
+    }
   });
 });

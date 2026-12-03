@@ -1,9 +1,10 @@
 import { and, asc, eq, inArray, max, ne, sql } from 'drizzle-orm';
 
-import { categories } from '@/shared/db/schema';
+import { categories, limitOverrides } from '@/shared/db/schema';
 import type { Category, Db } from '@/shared/db/types';
 import { newId } from '@/shared/lib/id';
-import type { Kopecks } from '@/shared/lib/money';
+import { type Kopecks, MAX_TRANSACTION_AMOUNT } from '@/shared/lib/money';
+import { isPeriodKey, type PeriodKey } from '@/shared/lib/period';
 import { freeName } from '@/shared/lib/unique-name';
 
 /** Поля категории, которые задаёт пользователь в форме. Вид (расход или доход) задаётся при создании и дальше не меняется. */
@@ -97,4 +98,57 @@ export async function listArchivedCategories(db: Db, kind: Category['kind']): Pr
     .from(categories)
     .where(and(eq(categories.kind, kind), eq(categories.archived, true)))
     .orderBy(asc(categories.sortOrder), asc(categories.name));
+}
+
+/** Режим переноса остатка категории: `carry.ts` (PLAN §5.2). */
+export type CarryMode = Category['carryMode'];
+
+/**
+ * Лимит категории на один период вместо общего (`limit_overrides`): `amount` — копейки, null снимает переопределение
+ * (снова действует общий лимит). Бросает RangeError на кривом периоде или сумме не из диапазона (0, предел операции].
+ * Перенос остатка в следующих месяцах пересчитывается сам: он считается из лимитов и трат, а не хранится.
+ */
+export async function setLimitOverride(
+  db: Db,
+  categoryId: string,
+  period: PeriodKey,
+  amount: Kopecks | null,
+): Promise<void> {
+  if (!isPeriodKey(period)) throw new RangeError(`Некорректный период: ${period}`);
+  if (amount === null) {
+    await db
+      .delete(limitOverrides)
+      .where(and(eq(limitOverrides.categoryId, categoryId), eq(limitOverrides.period, period)));
+    return;
+  }
+  if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_TRANSACTION_AMOUNT) {
+    throw new RangeError(
+      `Лимит должен быть целым числом копеек больше нуля и не больше ${MAX_TRANSACTION_AMOUNT}: ${amount}`,
+    );
+  }
+  await db
+    .insert(limitOverrides)
+    .values({ categoryId, period, amount })
+    .onConflictDoUpdate({
+      target: [limitOverrides.categoryId, limitOverrides.period],
+      set: { amount, updatedAt: Date.now() },
+    });
+}
+
+/**
+ * Режим переноса остатка и период, с которого его считать (null — с первой траты). При «Не переносить» начало не
+ * нужно и сбрасывается. Бросает RangeError на кривом периоде.
+ */
+export async function updateCategoryCarry(
+  db: Db,
+  id: string,
+  carry: { carryMode: CarryMode; carryStart: PeriodKey | null },
+): Promise<void> {
+  if (carry.carryStart !== null && !isPeriodKey(carry.carryStart)) {
+    throw new RangeError(`Некорректный период: ${carry.carryStart}`);
+  }
+  await db
+    .update(categories)
+    .set({ carryMode: carry.carryMode, carryStart: carry.carryMode === 'none' ? null : carry.carryStart })
+    .where(eq(categories.id, id));
 }

@@ -37,6 +37,45 @@ function RowIcon({ row }: { row: HistoryRow }) {
   );
 }
 
+/** Содержимое строки: значок, название и подпись слева, сумма справа. */
+function RowBody({ row, today }: { row: HistoryRow; today: DateKey }) {
+  const t = useTokens();
+  const view = rowView(row, today);
+  const amountColor = view.tone === 'income' ? t.accent : view.tone === 'transfer' ? t.inkSecondary : t.ink;
+  return (
+    <>
+      <RowIcon row={row} />
+      <View style={styles.text}>
+        <AppText variant="label" numberOfLines={1}>
+          {view.title}
+        </AppText>
+        {view.subtitle ? (
+          <AppText variant="caption" color={t.inkSecondary} numberOfLines={1}>
+            {view.subtitle}
+          </AppText>
+        ) : null}
+      </View>
+      <AppText variant="label" color={amountColor} style={styles.amount} numberOfLines={1}>
+        {view.amountText}
+      </AppText>
+    </>
+  );
+}
+
+/** Строка операции только для чтения (без нажатия и свайпа): список операций на экране категории. Для TalkBack читается целиком. */
+export function OperationRow({ row, today }: { row: HistoryRow; today: DateKey }) {
+  const t = useTokens();
+  return (
+    <View
+      accessible
+      accessibilityLabel={rowView(row, today).label}
+      style={[styles.row, { backgroundColor: t.surface }]}
+    >
+      <RowBody row={row} today={today} />
+    </View>
+  );
+}
+
 /**
  * Строка истории: значок, название и подпись слева, сумма справа. Нажатие — правка; свайп влево открывает красную
  * кнопку «Удалить». Для TalkBack те же действия («Изменить», «Удалить») доступны меню действий строки.
@@ -55,7 +94,6 @@ export function TransactionRow({
   const t = useTokens();
   const swipe = useRef<Swipeable>(null);
   const view = rowView(row, today);
-  const amountColor = view.tone === 'income' ? t.accent : view.tone === 'transfer' ? t.inkSecondary : t.ink;
 
   return (
     <Swipeable
@@ -93,20 +131,7 @@ export function TransactionRow({
         onPress={() => onOpen(row)}
         style={[styles.row, { backgroundColor: t.surface }]}
       >
-        <RowIcon row={row} />
-        <View style={styles.text}>
-          <AppText variant="label" numberOfLines={1}>
-            {view.title}
-          </AppText>
-          {view.subtitle ? (
-            <AppText variant="caption" color={t.inkSecondary} numberOfLines={1}>
-              {view.subtitle}
-            </AppText>
-          ) : null}
-        </View>
-        <AppText variant="label" color={amountColor} style={styles.amount} numberOfLines={1}>
-          {view.amountText}
-        </AppText>
+        <RowBody row={row} today={today} />
       </Pressable>
     </Swipeable>
   );
