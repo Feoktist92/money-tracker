@@ -15,23 +15,38 @@ export interface DonutArc {
 export const MIN_ARC_SHARE = 0.01;
 
 /**
+ * Доли окружности для значений: пропорциональны значению, но ненулевая не меньше `MIN_ARC_SHARE`. Недостающее мелким
+ * забирается у крупных пропорционально их размеру, поэтому сумма долей всегда ровно 1 и дуги не наезжают друг на друга
+ * (иначе последний сегмент рисовался бы поверх начала первого).
+ */
+function arcShares(values: readonly number[]): number[] {
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const raw = values.map((value) => value / total);
+  const smallCount = raw.filter((share) => share < MIN_ARC_SHARE).length;
+  const bigTotal = raw.filter((share) => share >= MIN_ARC_SHARE).reduce((sum, share) => sum + share, 0);
+  const budget = 1 - smallCount * MIN_ARC_SHARE;
+  // слишком много мелких сегментов (на минимумах не умещаются): делим окружность поровну между всеми
+  if (budget <= 0 || bigTotal === 0) return values.map(() => 1 / values.length);
+  return raw.map((share) => (share < MIN_ARC_SHARE ? MIN_ARC_SHARE : (share / bigTotal) * budget));
+}
+
+/**
  * Дуги кольца для сегментов: длина пропорциональна значению, начало — сразу после предыдущей. Нулевые сегменты не
- * рисуются; ненулевой не короче `MIN_ARC_SHARE` окружности. Зазор между дугами `gap` вычитается из длины (дуга не
- * становится короче одной точки). Нулевой итог — пустой список (рисуется только трек).
+ * рисуются; ненулевой не короче `MIN_ARC_SHARE` окружности (за счёт крупных). Зазор между дугами `gap` вычитается из
+ * длины (дуга не становится короче одной точки). Нулевой итог — пустой список (рисуется только трек).
  */
 export function donutArcs(segments: readonly DonutSegment[], circumference: number, gap: number): DonutArc[] {
-  const total = segments.reduce((sum, segment) => sum + Math.max(0, segment.value), 0);
-  if (total <= 0) return [];
+  const visible = segments.filter((segment) => segment.value > 0);
+  if (visible.length === 0) return [];
+  const shares = arcShares(visible.map((segment) => segment.value));
   const arcs: DonutArc[] = [];
   let start = 0;
-  for (const segment of segments) {
-    if (segment.value <= 0) continue;
-    const share = Math.max(segment.value / total, MIN_ARC_SHARE);
-    const full = share * circumference;
+  visible.forEach((segment, index) => {
+    const full = shares[index]! * circumference;
     // единственный сегмент — сплошное кольцо без зазора
-    const length = segments.filter((s) => s.value > 0).length === 1 ? full : Math.max(full - gap, 1);
+    const length = visible.length === 1 ? full : Math.max(full - gap, 1);
     arcs.push({ color: segment.color, length, start });
     start += full;
-  }
+  });
   return arcs;
 }

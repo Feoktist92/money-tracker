@@ -51,9 +51,11 @@ export interface Delta {
 /** Изменение суммы к прошлому периоду. */
 export function delta(current: Kopecks, previous: Kopecks): Delta {
   const amount = current - previous;
+  // округляется модуль, потом ставится знак: +1,5% → +2%, −1,5% → −2% (Math.round отрицательных половин округляет вверх)
+  const percent = previous === 0 ? null : (amount < 0 ? -1 : 1) * Math.round((Math.abs(amount) / previous) * 100);
   return {
     amount,
-    percent: previous === 0 ? null : Math.round((amount / previous) * 100),
+    percent: percent === 0 ? 0 : percent,
     direction: amount > 0 ? 'up' : amount < 0 ? 'down' : 'same',
   };
 }

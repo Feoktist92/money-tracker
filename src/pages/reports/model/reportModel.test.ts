@@ -85,7 +85,43 @@ describe('categoryRows', () => {
     expect(result.map((r) => r.marker)).toEqual([...palette.segments, '#rest', '#rest', '#rest']);
   });
 
-  it('нет категорий — нет строк', () => {
+  it('категории, которых в этом периоде нет, идут в конце строкой с нулём и изменением; сумма изменений сходится с итогом', () => {
+    const result = rows({
+      categories: [cat('food', 'Продукты', 420_000), cat('cafe', 'Кафе', 100_000)],
+      previous: [cat('food', 'Продукты', 300_000), cat('bus', 'Транспорт', 50_000)],
+    });
+    expect(result.map((r) => r.title)).toEqual(['Продукты', 'Кафе', 'Транспорт']);
+    const gone = result[2]!;
+    expect(gone).toMatchObject({
+      key: 'gone-bus',
+      amount: 0,
+      share: 0,
+      marker: 'transparent',
+      subtitle: 'В этом периоде не было',
+    });
+    expect(gone.delta).toEqual(delta(0, 50_000));
+    expect(gone.spoken).toBe('Транспорт: в этом периоде не было, на 500 рублей меньше, чем в ноябре');
+    // изменения строк равны изменению итога: (+1 200) + (+1 000) + (−500) = 570 000 − 350 000
+    const sum = result.reduce((acc, r) => acc + (r.delta?.amount ?? 0), 0);
+    expect(sum).toBe(520_000 - 350_000);
+  });
+
+  it('исчезнувшая расходная категория нажимается, у дохода — нет; доли считаются только по текущим', () => {
+    const onOpen = jest.fn();
+    const result = rows({
+      categories: [cat('food', 'Продукты', 100)],
+      previous: [cat('bus', 'Транспорт', 50)],
+      onOpen,
+    });
+    result[1]!.onPress!();
+    expect(onOpen).toHaveBeenCalledWith('bus');
+    expect(result[0]!.share).toBe(100);
+    expect(rows({ type: 'income', categories: [], previous: [cat('bus', 'Транспорт', 50)] })[0]).not.toHaveProperty(
+      'onPress',
+    );
+  });
+
+  it('нет категорий и нет прошлого — нет строк', () => {
     expect(rows({ categories: [], previous: [] })).toEqual([]);
   });
 });
@@ -122,39 +158,41 @@ describe('tagRows', () => {
     count,
   });
 
-  it('«#название», доля от общего итога, «Без тега» цветом «Остальные»', () => {
+  it('«#название», доля от общего итога, «Без тега» отдельной строкой', () => {
     const rows = tagRows({
       tags: [tag('t1', 'еда', 500), tag('t2', 'дом', 300), tag(null, null, 50)],
       overall: 700,
-      palette,
     });
-    expect(rows.map((r) => [r.title, r.share, r.marker])).toEqual([
-      ['#еда', 71, '#s0'],
-      ['#дом', 43, '#s1'],
-      ['Без тега', 7, '#rest'],
+    expect(rows.map((r) => [r.title, r.share])).toEqual([
+      ['#еда', 71],
+      ['#дом', 43],
+      ['Без тега', 7],
     ]);
     expect(rows.every((r) => r.delta === null)).toBe(true);
   });
 
   it('доли тегов могут в сумме превышать 100% (операция в нескольких тегах)', () => {
-    const rows = tagRows({ tags: [tag('a', 'а', 700), tag('b', 'б', 700)], overall: 700, palette });
+    const rows = tagRows({ tags: [tag('a', 'а', 700), tag('b', 'б', 700)], overall: 700 });
     expect(rows.reduce((s, r) => s + r.share, 0)).toBe(200);
   });
 
   it('подпись для TalkBack и нулевой итог', () => {
-    expect(tagRows({ tags: [tag('t1', 'еда', 124_000, 2)], overall: 124_000, palette })[0]!.spoken).toBe(
+    expect(tagRows({ tags: [tag('t1', 'еда', 124_000, 2)], overall: 124_000 })[0]!.spoken).toBe(
       '#еда: 1 240 рублей, 100 процентов, 2 операции',
     );
-    expect(tagRows({ tags: [tag('t1', 'еда', 0)], overall: 0, palette })[0]!.share).toBe(0);
+    expect(tagRows({ tags: [tag('t1', 'еда', 0)], overall: 0 })[0]!.share).toBe(0);
   });
 
-  it('больше пяти тегов: цвета палитры идут по кругу', () => {
+  it('у тегов маркера нет: кольца для тегов нет, а цвета палитры совпали бы с категориями', () => {
     const rows = tagRows({
-      tags: Array.from({ length: 8 }, (_, i) => tag(`t${i}`, `т${i}`, 10)),
-      overall: 80,
-      palette,
+      tags: [
+        tag('t1', 'еда', 500),
+        tag(null, null, 50),
+        ...Array.from({ length: 6 }, (_, i) => tag(`t${i + 2}`, `т${i}`, 10)),
+      ],
+      overall: 700,
     });
-    expect(rows.map((r) => r.marker)).toEqual(['#s0', '#s1', '#s2', '#s3', '#s4', '#s0', '#s1', '#s2']);
+    expect(rows.every((r) => r.marker === null)).toBe(true);
   });
 });
 
@@ -175,6 +213,23 @@ describe('monthWindow', () => {
       '2026-05',
       '2026-06',
     ]);
+  });
+
+  it('закреплённый конец окна: выбранный период в нём — окно не меняется', () => {
+    // ушли далеко назад: окно [2025-11 … 2026-04]; нажали столбец 2026-01 — окно остаётся
+    expect(monthWindow('2026-01', '2026-12', 6, '2026-04')).toEqual([
+      '2025-11',
+      '2025-12',
+      '2026-01',
+      '2026-02',
+      '2026-03',
+      '2026-04',
+    ]);
+  });
+
+  it('закреплённое окно не содержит выбранный период — окно по правилу (выбор сдвигает его)', () => {
+    expect(monthWindow('2025-06', '2026-12', 6, '2026-04')[5]).toBe('2025-06');
+    expect(monthWindow('2026-12', '2026-12', 6, '2026-04')[5]).toBe('2026-12');
   });
 
   it('через границу года и другой размер окна', () => {

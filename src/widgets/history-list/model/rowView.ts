@@ -1,6 +1,7 @@
 import type { HistoryRow } from '@/entities/transaction';
 import { formatMoney, type Kopecks } from '@/shared/lib/money';
 import { dayLabel, type DateKey } from '@/shared/lib/period';
+import { formatRublesSpoken } from '@/shared/lib/spoken';
 
 /** Как показать сумму: расход «−1 240 ₽», доход «+50 000 ₽», перевод без знака. */
 export type AmountTone = 'expense' | 'income' | 'transfer';
@@ -17,25 +18,8 @@ export interface RowView {
 }
 
 const MINUS = '−';
-const NBSP = '\u00A0';
 
 const rubles = (kopecks: Kopecks) => formatMoney(kopecks, { kopecks: 'auto' });
-
-/** Склонение для озвучивания суммы: «1 240 рублей» читается так же, как в подписи плитки (без копеек не округляем). */
-function spoken(kopecks: Kopecks): string {
-  return `${formatMoney(kopecks, { kopecks: 'auto', currency: false }).replaceAll(NBSP, ' ')} ${rublesWord(kopecks)}`;
-}
-
-function rublesWord(kopecks: Kopecks): string {
-  if (kopecks % 100 !== 0) return 'рубля';
-  const n = Math.abs(kopecks / 100);
-  const mod100 = n % 100;
-  const mod10 = n % 10;
-  if (mod100 >= 11 && mod100 <= 14) return 'рублей';
-  if (mod10 === 1) return 'рубль';
-  if (mod10 >= 2 && mod10 <= 4) return 'рубля';
-  return 'рублей';
-}
 
 /** Название и подпись строки истории. today нужен только для озвучивания даты. */
 export function rowView(row: HistoryRow, today: DateKey): RowView {
@@ -71,7 +55,7 @@ export function rowView(row: HistoryRow, today: DateKey): RowView {
   const label = [
     title,
     accountPart,
-    `${kind} ${spoken(row.amount)}`,
+    `${kind} ${formatRublesSpoken(row.amount)}`,
     dayLabel(row.date, today),
     note && `комментарий: ${note}`,
     tagNames.length > 0 && `теги: ${tagNames.join(', ')}`,

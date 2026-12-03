@@ -252,13 +252,21 @@ function daysBetween(a: DateKey, b: DateKey): number {
   return Math.round((toUtcMs(b) - toUtcMs(a)) / DAY_MS);
 }
 
-/** «1–3 ноября» (один день — «1 ноября»); отрезок через границу месяцев — «30 окт – 3 ноя». Конец включительно. */
-function spanLabel(start: DateKey, endInclusive: DateKey): string {
+/**
+ * «1–3 ноября» (один день — «1 ноября»); отрезок через границу месяцев — «30 окт – 3 ноя». Конец включительно. Год
+ * добавляется, если отрезок не в текущем году (`todayYear`): «1–3 декабря 2025»; отрезок через границу года называет
+ * оба года («29 дек 2025 – 3 янв 2026»).
+ */
+function spanLabel(start: DateKey, endInclusive: DateKey, todayYear: number): string {
   const a = parseDate(start);
   const b = parseDate(endInclusive);
-  if (start === endInclusive) return `${a.d} ${MONTHS_GENITIVE[a.m - 1]}`;
-  if (a.y === b.y && a.m === b.m) return `${a.d}–${b.d} ${MONTHS_GENITIVE[a.m - 1]}`;
-  return `${a.d} ${MONTHS_SHORT[a.m - 1]} – ${b.d} ${MONTHS_SHORT[b.m - 1]}`;
+  const year = (y: number) => (y === todayYear ? '' : ` ${y}`);
+  if (a.y !== b.y) {
+    return `${a.d} ${MONTHS_SHORT[a.m - 1]}${year(a.y)} – ${b.d} ${MONTHS_SHORT[b.m - 1]}${year(b.y)}`;
+  }
+  if (start === endInclusive) return `${a.d} ${MONTHS_GENITIVE[a.m - 1]}${year(a.y)}`;
+  if (a.m === b.m) return `${a.d}–${b.d} ${MONTHS_GENITIVE[a.m - 1]}${year(a.y)}`;
+  return `${a.d} ${MONTHS_SHORT[a.m - 1]} – ${b.d} ${MONTHS_SHORT[b.m - 1]}${year(a.y)}`;
 }
 
 export interface ComparableRanges {
@@ -303,6 +311,8 @@ export function comparableRanges(period: PeriodKey, today: DateKey, startDay: nu
     current: { start: full.start, endExclusive: addDays(today, 1) },
     previous,
     partial: true,
-    previousLabel: clipped ? wholePrevious() : spanLabel(previous.start, addDays(previous.endExclusive, -1)),
+    previousLabel: clipped
+      ? wholePrevious()
+      : spanLabel(previous.start, addDays(previous.endExclusive, -1), parseDate(today).y),
   };
 }

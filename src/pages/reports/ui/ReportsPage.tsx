@@ -4,7 +4,6 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { ReportType } from '@/entities/transaction';
 import { formatMoney } from '@/shared/lib/money';
-import { pluralRu } from '@/shared/lib/plural';
 import { delta } from '@/shared/lib/report';
 import { useCategoryColorOf, useChartPalette, useTokens } from '@/shared/theme/useTokens';
 import { AppText } from '@/shared/ui/AppText';
@@ -13,7 +12,7 @@ import { PeriodSwitch } from '@/shared/ui/PeriodSwitch';
 import { Screen } from '@/shared/ui/Screen';
 import { BreakdownList, DeltaText, DonutChart, MonthBars } from '@/widgets/report-charts';
 
-import { categoryRows, donutSegments, monthBars, tagRows } from '../model/reportModel';
+import { categoryRows, donutSegments, monthBars, operations, tagRows } from '../model/reportModel';
 import { useReports } from '../model/useReports';
 
 const TYPES = [
@@ -50,10 +49,11 @@ export function ReportsPage() {
       than: data.ranges.previousLabel,
       palette,
       colorOf,
-      onOpen: (id) => router.push(`/categories/view?id=${encodeURIComponent(id)}` as Href),
+      // экран категории открывается на выбранном периоде: back — на сколько периодов назад от текущего
+      onOpen: (id) => router.push(`/categories/view?id=${encodeURIComponent(id)}&back=${-data.offset}` as Href),
     }),
     segments: donutSegments(data.categories, palette),
-    tags: tagRows({ tags: data.tags, overall: data.current.total, palette }),
+    tags: tagRows({ tags: data.tags, overall: data.current.total }),
     months: monthBars({ months: data.months, selected: data.period, labelOf: data.labelOf, titleOf: data.titleOf }),
   };
 
@@ -73,19 +73,27 @@ export function ReportsPage() {
   const hasPrevious = data.current.total > 0 || data.previous.total > 0;
   const realTags = data.tags.some((item) => item.tagId !== null);
   const otherNames = NAMES[data.type === 'expense' ? 'income' : 'expense'];
-  const countText = `${data.current.count} ${pluralRu(data.current.count, ['операция', 'операции', 'операций'])}`;
+  const countText = operations(data.current.count);
+  // категории, которые были в прошлом периоде, а в этом нет: при нулевом итоге это весь список
+  const gone = view.categories.filter((row) => row.key.startsWith('gone-'));
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <PeriodSwitch title={data.title} canGoNext={flow.canGoNext} onPrev={flow.goPrev} onNext={flow.goNext} />
+        {error ? (
+          // перезагрузка не удалась: на экране прежние данные, об этом сказано (читается как live region)
+          <AppText color={t.over.text} accessibilityLiveRegion="polite" style={styles.padded}>
+            Не удалось обновить отчёт. На экране прежние данные.
+          </AppText>
+        ) : null}
         <View style={styles.padded}>
           <Chips label="Показать" options={TYPES} value={type} onChange={setType} />
         </View>
 
         <View style={[styles.card, { backgroundColor: t.surface }]}>
           <AppText variant="caption" color={t.inkSecondary}>
-            {names.plural}
+            {`${names.plural} · ${countText}`}
           </AppText>
           <AppText variant="amountInput" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
             {formatMoney(data.current.total, { kopecks: 'auto' })}
@@ -104,11 +112,14 @@ export function ReportsPage() {
 
         <Section title="По категориям">
           {data.current.total === 0 ? (
-            <Empty
-              title={`В этом периоде нет ${names.none}`}
-              hint="Записанные операции появятся здесь."
-              color={t.inkSecondary}
-            />
+            <>
+              <Empty
+                title={`В этом периоде нет ${names.none}`}
+                hint="Записанные операции появятся здесь."
+                color={t.inkSecondary}
+              />
+              {gone.length > 0 ? <BreakdownList rows={gone} type={data.type} /> : null}
+            </>
           ) : (
             <>
               <View style={styles.donut}>

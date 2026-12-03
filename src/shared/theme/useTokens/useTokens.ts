@@ -37,7 +37,7 @@ export function useCategoryColor(key: string): CategoryPalette {
 }
 
 export interface ChartPalette {
-  /** Цвета сегментов по порядку (шесть). */
+  /** Цвета сегментов по порядку (пять). */
   segments: readonly string[];
   /** Сегмент «Остальные». */
   rest: string;

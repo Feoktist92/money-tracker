@@ -10,6 +10,7 @@ import { categories, limitOverrides, settings, transactions } from '@/shared/db/
 import { insertTestTransaction, seededIds } from '@/shared/db/testing';
 import { periodOf, periodTitle, shiftPeriod } from '@/shared/lib/period';
 
+import { offsetFromBack } from '../model/useCategoryBudget';
 import { CategoryBudgetPage } from './CategoryBudgetPage';
 
 // База — настоящая (better-sqlite3 в памяти с миграциями приложения); клиент приложения подменён ею
@@ -286,5 +287,32 @@ describe('CategoryBudgetPage', () => {
     expect(button('Следующий период')!.props.accessibilityState).toEqual({ disabled: false });
     await act(async () => button('Следующий период')!.props.onPress());
     expect(button('Следующий период')!.props.accessibilityState).toEqual({ disabled: true });
+  });
+
+  describe('открытие на выбранном периоде (параметр back из отчётов)', () => {
+    it('back=1 — прошлый период: его расчёт и операции, «вперёд» доступна', async () => {
+      (useLocalSearchParams as jest.Mock).mockReturnValue({ id: foodId, back: '1' });
+      const { texts, button } = await mount();
+      const all = texts();
+      expect(all).toContain(title(previous));
+      expect(all).toContain('Основная · Молоко');
+      expect(all).not.toContain('Основная · Пятёрочка');
+      expect(button('Следующий период')!.props.accessibilityState).toEqual({ disabled: false });
+    });
+
+    it('без back и с мусором в back — текущий период', async () => {
+      for (const back of [undefined, '', '-1', '1.5', 'abc', '99999', ['1', '2']]) {
+        (useLocalSearchParams as jest.Mock).mockReturnValue({ id: foodId, ...(back === undefined ? {} : { back }) });
+        const { texts } = await mount();
+        expect(texts()).toContain(title(period));
+      }
+    });
+
+    it('offsetFromBack: целые от 0 до 999 — периоды назад, остальное — 0', () => {
+      expect(offsetFromBack('0')).toBe(0);
+      expect(offsetFromBack('3')).toBe(-3);
+      expect(offsetFromBack('999')).toBe(-999);
+      for (const bad of [undefined, '', '-1', '1.5', 'abc', '1000', ['1']]) expect(offsetFromBack(bad)).toBe(0);
+    });
   });
 });

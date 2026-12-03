@@ -27,7 +27,7 @@ import {
   toDateKey,
 } from '@/shared/lib/period';
 
-import { monthWindow } from './reportModel';
+import { MONTHS_SHOWN, monthWindow } from './reportModel';
 
 export interface ReportsData {
   today: DateKey;
@@ -60,6 +60,8 @@ export interface ReportsData {
 export function useReports(type: ReportType) {
   const version = useDataVersion();
   const [offset, setOffset] = useState(0);
+  // Конец окна столбцов, если период выбран нажатием на столбец: окно тогда не двигается (null — окно по правилу)
+  const [pinnedEnd, setPinnedEnd] = useState<PeriodKey | null>(null);
   const [state, setState] = useState<{ data: ReportsData | null; error: Error | null }>({ data: null, error: null });
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export function useReports(type: ReportType) {
         getCategoryTotals(db, type, ranges.current),
         getCategoryTotals(db, type, ranges.previous),
         getTagTotals(db, type, ranges.current),
-        getPeriodTotals(db, monthWindow(period, now), startDay),
+        getPeriodTotals(db, monthWindow(period, now, MONTHS_SHOWN, pinnedEnd ?? undefined), startDay),
       ]);
       if (cancelled) return;
       setState({
@@ -109,19 +111,28 @@ export function useReports(type: ReportType) {
     return () => {
       cancelled = true;
     };
-  }, [version, offset, type]);
+  }, [version, offset, type, pinnedEnd]);
 
   const shownOffset = state.data?.offset ?? offset;
   return {
     ...state,
     // По показанным данным: пока грузится соседний период, заголовок и стрелки согласованы
     canGoNext: shownOffset < 0,
-    goPrev: () => setOffset((value) => value - 1),
-    goNext: () => setOffset((value) => Math.min(0, value + 1)),
+    goPrev: () => {
+      setPinnedEnd(null);
+      setOffset((value) => value - 1);
+    },
+    goNext: () => {
+      setPinnedEnd(null);
+      setOffset((value) => Math.min(0, value + 1));
+    },
     /** Выбрать период (нажатие на столбец); будущий не выбирается. */
     select: (period: PeriodKey) => {
-      const current = state.data ? shiftPeriod(state.data.period, -state.data.offset) : null;
-      if (current) setOffset(Math.min(0, periodsDiff(current, period)));
+      if (!state.data) return;
+      const shown = state.data.months;
+      // период на экране — окно закрепляется, иначе (не должно случаться при нажатии на столбец) — по правилу
+      setPinnedEnd(shown.some((month) => month.period === period) ? shown[shown.length - 1]!.period : null);
+      setOffset(Math.min(0, periodsDiff(shiftPeriod(state.data.period, -state.data.offset), period)));
     },
   };
 }

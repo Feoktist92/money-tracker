@@ -280,11 +280,22 @@ describe('comparableRanges', () => {
     const ranges = comparableRanges('2026-12', '2027-01-03', 28);
     expect(ranges.current).toEqual({ start: '2026-12-28', endExclusive: '2027-01-04' });
     expect(ranges.previous).toEqual({ start: '2026-11-28', endExclusive: '2026-12-05' });
-    expect(ranges.previousLabel).toBe('28 ноя – 4 дек');
+    expect(ranges.previousLabel).toBe('28 ноя – 4 дек 2026');
   });
 
   it('30 декабря при старте с 28-го — отрезок в пределах месяца', () => {
     expect(comparableRanges('2026-12', '2026-12-30', 28).previousLabel).toBe('28–30 ноября');
+  });
+
+  it('отрезок прошлого года называется с годом: 15 января против 1–15 декабря 2025', () => {
+    expect(comparableRanges('2026-01', '2026-01-15', 1).previousLabel).toBe('1–15 декабря 2025');
+    expect(comparableRanges('2026-01', '2026-01-01', 1).previousLabel).toBe('1 декабря 2025');
+  });
+
+  it('отрезок в текущем году без года, а через границу года — с обоими', () => {
+    expect(comparableRanges('2026-03', '2026-03-10', 1).previousLabel).toBe('1–10 февраля');
+    // старт с 28-го: 3 февраля — седьмой день периода, начатого 28 января; прошлый начался 28 декабря 2025
+    expect(comparableRanges('2026-01', '2026-02-03', 28).previousLabel).toBe('28 дек 2025 – 3 янв');
   });
 
   it('будущий период — ошибка', () => {
