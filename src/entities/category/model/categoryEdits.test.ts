@@ -1,3 +1,6 @@
+import { eq } from 'drizzle-orm';
+
+import { limitOverrides } from '@/shared/db/schema';
 import { createTestDb, seededIds } from '@/shared/db/testing';
 
 import { listCategories } from './categories';
@@ -7,7 +10,9 @@ import {
   listArchivedCategories,
   reorderCategories,
   setCategoryArchived,
+  setLimitOverride,
   updateCategory,
+  updateCategoryCarry,
 } from './categoryEdits';
 
 const expense = { name: 'Спорт', kind: 'expense', icon: 'dumbbell', color: 'blue', monthlyLimit: 300000 } as const;
@@ -145,5 +150,101 @@ describe('reorderCategories', () => {
 
   it('getCategory: несуществующий id — null', async () => {
     expect(await getCategory(createTestDb(), 'нет')).toBeNull();
+  });
+});
+
+describe('setLimitOverride', () => {
+  const overrides = (db: ReturnType<typeof createTestDb>, categoryId: string) =>
+    db.select().from(limitOverrides).where(eq(limitOverrides.categoryId, categoryId)).all();
+
+  it('задаёт лимит на период, повторный вызов заменяет сумму, а не добавляет строку', async () => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    const food = ids.category['Продукты']!;
+    await setLimitOverride(db, food, '2026-10', 800_000);
+    await setLimitOverride(db, food, '2026-10', 900_000);
+    await setLimitOverride(db, food, '2026-11', 100_000);
+    expect(
+      overrides(db, food)
+        .map((row) => [row.period, row.amount])
+        .sort(),
+    ).toEqual([
+      ['2026-10', 900_000],
+      ['2026-11', 100_000],
+    ]);
+  });
+
+  it('null снимает переопределение только этого периода и этой категории', async () => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    const food = ids.category['Продукты']!;
+    const cafe = ids.category['Кафе']!;
+    await setLimitOverride(db, food, '2026-10', 800_000);
+    await setLimitOverride(db, food, '2026-11', 700_000);
+    await setLimitOverride(db, cafe, '2026-10', 600_000);
+    await setLimitOverride(db, food, '2026-10', null);
+    expect(overrides(db, food).map((row) => row.period)).toEqual(['2026-11']);
+    expect(overrides(db, cafe)).toHaveLength(1);
+    await expect(setLimitOverride(db, food, '2026-12', null)).resolves.toBeUndefined();
+  });
+
+  it.each([0, -5, 1.5, Number.NaN, 100_000_000_000])('сумма %p отклоняется, строка не создаётся', async (amount) => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    const food = ids.category['Продукты']!;
+    await expect(setLimitOverride(db, food, '2026-10', amount)).rejects.toThrow(RangeError);
+    expect(overrides(db, food)).toHaveLength(0);
+  });
+
+  it.each(['2026-13', '2026-10-05', 'октябрь', ''])('период «%s» отклоняется', async (period) => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    await expect(setLimitOverride(db, ids.category['Продукты']!, period, 100)).rejects.toThrow(RangeError);
+    await expect(setLimitOverride(db, ids.category['Продукты']!, period, null)).rejects.toThrow(RangeError);
+  });
+
+  it('неизвестная категория — ошибка внешнего ключа, ничего не записывается', async () => {
+    const db = createTestDb();
+    await seededIds(db);
+    await expect(setLimitOverride(db, 'нет-такой', '2026-10', 100)).rejects.toThrow();
+  });
+});
+
+describe('updateCategoryCarry', () => {
+  it('режим и начало переноса сохраняются', async () => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    const food = ids.category['Продукты']!;
+    await updateCategoryCarry(db, food, { carryMode: 'surplus_debt', carryStart: '2026-09' });
+    expect(await getCategory(db, food)).toMatchObject({ carryMode: 'surplus_debt', carryStart: '2026-09' });
+    await updateCategoryCarry(db, food, { carryMode: 'surplus', carryStart: null });
+    expect(await getCategory(db, food)).toMatchObject({ carryMode: 'surplus', carryStart: null });
+  });
+
+  it('«Не переносить» сбрасывает начало переноса', async () => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    const food = ids.category['Продукты']!;
+    await updateCategoryCarry(db, food, { carryMode: 'surplus', carryStart: '2026-09' });
+    await updateCategoryCarry(db, food, { carryMode: 'none', carryStart: '2026-09' });
+    expect(await getCategory(db, food)).toMatchObject({ carryMode: 'none', carryStart: null });
+  });
+
+  it('кривое начало переноса — RangeError, прежние значения остаются', async () => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    const food = ids.category['Продукты']!;
+    await updateCategoryCarry(db, food, { carryMode: 'surplus', carryStart: '2026-09' });
+    await expect(updateCategoryCarry(db, food, { carryMode: 'surplus_debt', carryStart: '2026-13' })).rejects.toThrow(
+      RangeError,
+    );
+    expect(await getCategory(db, food)).toMatchObject({ carryMode: 'surplus', carryStart: '2026-09' });
+  });
+
+  it('другие категории не затрагиваются', async () => {
+    const db = createTestDb();
+    const ids = await seededIds(db);
+    await updateCategoryCarry(db, ids.category['Продукты']!, { carryMode: 'surplus', carryStart: null });
+    expect(await getCategory(db, ids.category['Кафе']!)).toMatchObject({ carryMode: 'none' });
   });
 });

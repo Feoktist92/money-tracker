@@ -1,3 +1,4 @@
+export { type CategoryBudget, getCategoryBudget } from './model/categoryBudget';
 export {
   type BudgetOverview,
   type BudgetRow,

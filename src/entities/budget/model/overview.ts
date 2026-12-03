@@ -1,12 +1,12 @@
-import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
-import { categories, limitOverrides, transactions } from '@/shared/db/schema';
+import { categories } from '@/shared/db/schema';
 import type { Db } from '@/shared/db/types';
 import { computeCategoryMonths } from '@/shared/lib/carry';
 import { divideKopecks, type Kopecks } from '@/shared/lib/money';
 import { type DateKey, daysLeftInPeriod, type PeriodKey, periodOf, periodRange } from '@/shared/lib/period';
 
-import { periodOfSql } from './period-sql';
+import { loadOverrides, loadSpentByPeriod } from './spent';
 
 export type TileState = 'normal' | 'near' | 'over';
 
@@ -61,32 +61,8 @@ export async function getBudgetOverview(db: Db, today: DateKey, settings: Budget
     .where(and(eq(categories.kind, 'expense'), eq(categories.archived, false)))
     .orderBy(asc(categories.sortOrder), asc(categories.name));
 
-  // Тот же период, что periodOf(): сдвиг даты назад на (startDay − 1) дней даёт месяц периода.
-  const periodOfDate = periodOfSql(transactions.date, startDay);
-  const spentRows = await db
-    .select({
-      categoryId: transactions.categoryId,
-      period: periodOfDate,
-      total: sql<number>`sum(${transactions.amount})`,
-    })
-    .from(transactions)
-    .where(and(eq(transactions.type, 'expense'), isNull(transactions.deletedAt), lt(transactions.date, endExclusive)))
-    .groupBy(transactions.categoryId, periodOfDate);
-  const overrideRows = await db.select().from(limitOverrides);
-
-  const spentByCategory = new Map<string, Record<PeriodKey, Kopecks>>();
-  for (const row of spentRows) {
-    if (!row.categoryId) continue;
-    const map = spentByCategory.get(row.categoryId) ?? {};
-    map[row.period] = row.total;
-    spentByCategory.set(row.categoryId, map);
-  }
-  const overridesByCategory = new Map<string, Record<PeriodKey, Kopecks>>();
-  for (const row of overrideRows) {
-    const map = overridesByCategory.get(row.categoryId) ?? {};
-    map[row.period] = row.amount;
-    overridesByCategory.set(row.categoryId, map);
-  }
+  const spentByCategory = await loadSpentByPeriod(db, startDay, endExclusive);
+  const overridesByCategory = await loadOverrides(db);
 
   const rows: BudgetRow[] = cats.map((c) => {
     const overrides = overridesByCategory.get(c.id) ?? {};

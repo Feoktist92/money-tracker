@@ -75,6 +75,11 @@ function fromUtcMs(ms: number): DateKey {
   return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
 }
 
+/** Строка вида «2026-10» с месяцем 01–12. */
+export function isPeriodKey(value: string): boolean {
+  return PERIOD_RE.test(value);
+}
+
 export function isDateKey(value: string): boolean {
   try {
     parseDate(value);

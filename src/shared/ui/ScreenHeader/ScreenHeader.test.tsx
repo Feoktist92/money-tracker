@@ -17,4 +17,12 @@ describe('ScreenHeader', () => {
     act(() => back.props.onPress());
     expect(onBack).toHaveBeenCalledTimes(1);
   });
+
+  it('действие справа выводится после заголовка', () => {
+    let tree!: ReturnType<typeof create>;
+    act(() => {
+      tree = create(<ScreenHeader title="Продукты" onBack={jest.fn()} right={<Text>изменить</Text>} />);
+    });
+    expect(tree.root.findAllByType(Text).map((n) => String(n.props.children))).toEqual(['Продукты', 'изменить']);
+  });
 });
