@@ -4,10 +4,11 @@ import { Alert, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, create } from 'react-test-renderer';
 
+import { setSetting } from '@/entities/settings';
 import { db } from '@/shared/db/client';
-import { categories, limitOverrides, transactions } from '@/shared/db/schema';
+import { categories, limitOverrides, settings, transactions } from '@/shared/db/schema';
 import { insertTestTransaction, seededIds } from '@/shared/db/testing';
-import { addDays, periodOf, periodRange, periodTitle, shiftPeriod, toDateKey } from '@/shared/lib/period';
+import { periodOf, periodTitle, shiftPeriod } from '@/shared/lib/period';
 
 import { CategoryBudgetPage } from './CategoryBudgetPage';
 
@@ -24,29 +25,51 @@ const { router } = jest.requireMock('expo-router') as {
   router: { back: jest.Mock; push: jest.Mock; replace: jest.Mock; canGoBack: jest.Mock };
 };
 
-const NB = ' ';
-const today = toDateKey(new Date());
+const NB = '\u00A0';
+// Дата зафиксирована: 1-е число месяца — граница периода, а «сегодня» из часов не уезжает в другой период посреди прогона
+const NOW = new Date(2026, 11, 1, 10);
+const today = '2026-12-01';
 const period = periodOf(today, 1);
 const previous = shiftPeriod(period, -1);
 const title = (p: string) => periodTitle(p, 1, today);
+// настоящие часы нужны всему, кроме Date: таймеры, микрозадачи и кадры работают как обычно
+const REAL = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+] as const;
 
 let ids: Awaited<ReturnType<typeof seededIds>>;
 let foodId: string;
 
 beforeAll(async () => {
+  jest.useFakeTimers({ now: NOW, doNotFake: [...REAL] });
   ids = await seededIds(db);
   foodId = ids.category['Продукты']!;
 });
+afterAll(() => jest.useRealTimers());
 
 beforeEach(async () => {
   await db.delete(transactions);
   await db.delete(limitOverrides);
+  await db.delete(settings);
   await db
     .update(categories)
     .set({ monthlyLimit: 500_000, carryMode: 'none', carryStart: null })
     .where(eq(categories.id, foodId));
   // прошлый период: потрачено 4 400 ₽ (остаток 600 ₽); текущий: 1 200 ₽ сегодня
-  spend(addDays(periodRange(previous, 1).start, 4), 440_000, 'Молоко');
+  spend('2026-11-05', 440_000, 'Молоко');
   spend(today, 120_000, 'Пятёрочка');
   (useLocalSearchParams as jest.Mock).mockReturnValue({ id: foodId });
   router.back.mockClear();
@@ -213,5 +236,55 @@ describe('CategoryBudgetPage', () => {
     });
     await act(async () => button('Сохранить лимит')!.props.onPress());
     expect(alert).toHaveBeenCalledWith('Не удалось сохранить', 'Попробуйте ещё раз.');
+  });
+
+  describe('начало месяца с 10-го числа', () => {
+    beforeEach(async () => {
+      await setSetting(db, 'monthStartDay', 10);
+    });
+
+    // 1 декабря при старте периода с 10-го — период «10 ноя – 9 дек» (ключ 2026-11); 5 ноября — период «10 окт – 9 ноя»
+    it('заголовок и поле лимита месяца называют период датами, расчёт и операции — этого периода', async () => {
+      const { texts, input } = await mount();
+      const all = texts();
+      expect(all).toContain('10 ноя – 9 дек');
+      expect(all).toEqual(expect.arrayContaining(['Потрачено', `1${NB}200${NB}₽`, 'Основная · Пятёрочка']));
+      expect(all).not.toContain('Основная · Молоко');
+      expect(input('Только на 10 ноя – 9 дек, ₽')).toBeDefined();
+    });
+
+    it('«назад» — прошлый период с операцией 5 ноября, перенос подписан месяцем начала предыдущего периода', async () => {
+      const { texts, button, refresh } = await mount();
+      await act(async () => button('Остаток')!.props.onPress());
+      await refresh();
+      expect(texts()).toContain('Перенос с октября');
+      await act(async () => button('Предыдущий период')!.props.onPress());
+      const all = texts();
+      expect(all).toContain('10 окт – 9 ноя');
+      expect(all).toContain('Основная · Молоко');
+    });
+
+    it('лимит на этот период записывается под ключом периода (месяц начала), а не календарного месяца', async () => {
+      const { input, button } = await mount();
+      act(() => input('Только на 10 ноя – 9 дек, ₽').props.onChangeText('3000'));
+      await act(async () => button('Сохранить на месяц')!.props.onPress());
+      expect((await db.select().from(limitOverrides).all()).map((row) => row.period)).toEqual(['2026-11']);
+    });
+  });
+
+  it('первое число месяца: «сегодняшняя» трата попадает в новый период, прошлый период — ноябрь', async () => {
+    const { texts, button } = await mount();
+    expect(texts()).toContain('Основная · Пятёрочка');
+    await act(async () => button('Предыдущий период')!.props.onPress());
+    expect(texts()).toEqual(expect.arrayContaining([title('2026-11'), 'Основная · Молоко']));
+  });
+
+  it('стрелка «вперёд» согласована с показанным месяцем: на текущем недоступна, в прошлом доступна', async () => {
+    const { button } = await mount();
+    expect(button('Следующий период')!.props.accessibilityState).toEqual({ disabled: true });
+    await act(async () => button('Предыдущий период')!.props.onPress());
+    expect(button('Следующий период')!.props.accessibilityState).toEqual({ disabled: false });
+    await act(async () => button('Следующий период')!.props.onPress());
+    expect(button('Следующий период')!.props.accessibilityState).toEqual({ disabled: true });
   });
 });

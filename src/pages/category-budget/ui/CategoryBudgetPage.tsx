@@ -13,7 +13,7 @@ import { Screen } from '@/shared/ui/Screen';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { OperationRow } from '@/widgets/history-list';
 
-import { goBack } from '../model/goBack';
+import { goBack } from '@/shared/lib/navigation';
 import { useCategoryBudget } from '../model/useCategoryBudget';
 
 /**
@@ -77,8 +77,8 @@ export function CategoryBudgetPage() {
 
         <Section title="Лимит">
           <LimitFields
-            // при смене месяца или сохранении поля начинаются с актуальных значений
-            key={`${category.id}-${period}-${category.monthlyLimit}-${budget.override}`}
+            // при смене месяца поля начинаются заново; сохранение одного лимита чужой черновик не стирает
+            key={`${category.id}-${period}`}
             monthlyLimit={category.monthlyLimit}
             override={budget.override}
             periodTitle={data.title}

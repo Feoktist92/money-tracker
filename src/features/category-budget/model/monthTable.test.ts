@@ -1,10 +1,26 @@
 import { monthTableRows } from './monthTable';
 
-const NB = ' ';
+const NB = '\u00A0';
 const titleOf = (period: string) => ({ '2026-09': 'Сентябрь', '2026-10': 'Октябрь' })[period] ?? period;
 const months = [
-  { period: '2026-09', limit: 500_000, carryIn: 0, available: 500_000, spent: 440_000, closing: 60_000 },
-  { period: '2026-10', limit: 500_000, carryIn: 60_000, available: 560_000, spent: 600_000, closing: -40_000 },
+  {
+    period: '2026-09',
+    hasLimit: true,
+    limit: 500_000,
+    carryIn: 0,
+    available: 500_000,
+    spent: 440_000,
+    closing: 60_000,
+  },
+  {
+    period: '2026-10',
+    hasLimit: true,
+    limit: 500_000,
+    carryIn: 60_000,
+    available: 560_000,
+    spent: 600_000,
+    closing: -40_000,
+  },
 ];
 
 describe('monthTableRows', () => {
@@ -36,5 +52,35 @@ describe('monthTableRows', () => {
 
   it('один месяц без переноса — одна строка', () => {
     expect(monthTableRows([months[0]!], '2026-09', titleOf)).toHaveLength(1);
+  });
+
+  describe('копейки и месяцы без лимита', () => {
+    const month = (patch: Partial<(typeof months)[number]>) => ({
+      ...months[0]!,
+      period: '2026-10',
+      ...patch,
+    });
+    const one = (patch: Partial<(typeof months)[number]>) => monthTableRows([month(patch)], '2026-10', titleOf)[0]!;
+
+    it('остаток −0,30 ₽ показан как −0,30 и считается перерасходом, а не «0»', () => {
+      const row = one({ limit: 500_000, available: 500_000, spent: 500_030, closing: -30 });
+      expect(row).toMatchObject({ closing: '\u22120,30', overspent: true });
+      expect(row.spoken).toContain('перерасход 0,30');
+    });
+
+    it('перенос +0,40 ₽ показан как +0,40, а не «0» и не прочерк', () => {
+      expect(one({ carryIn: 40, available: 500_040, closing: 500_040 - 440_000 }).carry).toBe('+0,40');
+    });
+
+    it('сумма ячеек сходится: лимит 5 000, потрачено 4 999,50, осталось 0,50', () => {
+      const row = one({ limit: 500_000, available: 500_000, spent: 499_950, closing: 50 });
+      expect([row.limit, row.spent, row.closing]).toEqual([`5${NB}000`, `4${NB}999,50`, '0,50']);
+    });
+
+    it('месяц без лимита: лимит и остаток — прочерк, перерасхода нет, подпись «лимит не задан»', () => {
+      const row = one({ hasLimit: false, limit: 0, available: 0, spent: 300_000, closing: -300_000 });
+      expect(row).toMatchObject({ limit: '—', closing: '—', overspent: false, spent: `3${NB}000` });
+      expect(row.spoken).toBe('Октябрь: лимит не задан, потрачено 3 000');
+    });
   });
 });

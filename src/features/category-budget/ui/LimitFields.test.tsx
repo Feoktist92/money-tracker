@@ -3,7 +3,7 @@ import { act, create } from 'react-test-renderer';
 
 import { LimitFields } from './LimitFields';
 
-const NB = ' ';
+const NB = '\u00A0';
 
 function mount(props: Partial<React.ComponentProps<typeof LimitFields>> = {}) {
   const handlers = { onSaveLimit: jest.fn(), onSaveOverride: jest.fn() };
@@ -52,24 +52,82 @@ describe('LimitFields', () => {
     expect(onSaveLimit).not.toHaveBeenCalled();
   });
 
-  it('«Сбросить» доступна только при лимите месяца, очищает поле и снимает переопределение', () => {
-    const none = mount();
-    expect(none.button('Сбросить').props.accessibilityState).toEqual({ disabled: true });
-    const { input, button, onSaveOverride } = mount({ override: 2_000_000 });
+  it('«Сбросить» доступна только при лимите месяца и снимает переопределение', () => {
+    expect(mount().button('Сбросить').props.accessibilityState).toEqual({ disabled: true });
+    const { button, onSaveOverride } = mount({ override: 2_000_000 });
     act(() => button('Сбросить').props.onPress());
     expect(onSaveOverride).toHaveBeenCalledWith(null);
+  });
+
+  it('после сброса (страница передаёт override = null) поле лимита месяца пустое', () => {
+    const { tree, input } = mount({ override: 2_000_000 });
+    expect(input('Только на декабрь, ₽').props.value).toBe('20000');
+    act(() => {
+      tree.update(
+        <LimitFields
+          monthlyLimit={1_800_000}
+          override={null}
+          periodTitle="Декабрь"
+          onSaveLimit={jest.fn()}
+          onSaveOverride={jest.fn()}
+        />,
+      );
+    });
     expect(input('Только на декабрь, ₽').props.value).toBe('');
   });
 
-  it('ошибка показывается после ухода из поля, кнопка недоступна сразу', () => {
+  it('ошибка: кнопка активна, нажатие показывает её и ничего не сохраняет; после ухода из поля ошибка тоже видна', () => {
     const { input, button, texts, onSaveLimit } = mount();
     act(() => input('Лимит в месяц, ₽').props.onChangeText('0'));
+    // пока из поля не ушли и кнопку не нажимали, ошибки нет (её озвучивали бы на каждую цифру)
     expect(texts()).not.toContain('Лимит должен быть больше нуля');
-    expect(button('Сохранить лимит').props.accessibilityState).toEqual({ disabled: true });
-    act(() => input('Лимит в месяц, ₽').props.onBlur());
-    expect(texts()).toContain('Лимит должен быть больше нуля');
+    expect(button('Сохранить лимит').props.accessibilityState).toEqual({ disabled: false });
     act(() => button('Сохранить лимит').props.onPress());
+    expect(texts()).toContain('Лимит должен быть больше нуля');
     expect(onSaveLimit).not.toHaveBeenCalled();
+  });
+
+  it('ошибка появляется и после ухода из поля', () => {
+    const { input, texts } = mount();
+    act(() => input('Лимит в месяц, ₽').props.onChangeText('abc'));
+    act(() => input('Лимит в месяц, ₽').props.onBlur());
+    expect(texts()).toContain('Введите сумму, например 18 000');
+  });
+
+  it('сохранение общего лимита не стирает несохранённый черновик лимита месяца (и наоборот)', () => {
+    const { tree, input, button } = mount();
+    act(() => input('Только на декабрь, ₽').props.onChangeText('5000'));
+    act(() => input('Лимит в месяц, ₽').props.onChangeText('20000'));
+    act(() => button('Сохранить лимит').props.onPress());
+    // страница после записи передаёт новый общий лимит
+    act(() => {
+      tree.update(
+        <LimitFields
+          monthlyLimit={2_000_000}
+          override={null}
+          periodTitle="Декабрь"
+          onSaveLimit={jest.fn()}
+          onSaveOverride={jest.fn()}
+        />,
+      );
+    });
+    expect(input('Лимит в месяц, ₽').props.value).toBe('20000');
+    expect(input('Только на декабрь, ₽').props.value).toBe('5000');
+    // и в обратную сторону: сохранённый лимит месяца не трогает черновик общего
+    act(() => input('Лимит в месяц, ₽').props.onChangeText('30000'));
+    act(() => {
+      tree.update(
+        <LimitFields
+          monthlyLimit={2_000_000}
+          override={500_000}
+          periodTitle="Декабрь"
+          onSaveLimit={jest.fn()}
+          onSaveOverride={jest.fn()}
+        />,
+      );
+    });
+    expect(input('Только на декабрь, ₽').props.value).toBe('5000');
+    expect(input('Лимит в месяц, ₽').props.value).toBe('30000');
   });
 
   it('подсказка говорит, какой лимит действует сейчас', () => {

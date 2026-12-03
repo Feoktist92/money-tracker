@@ -21,6 +21,8 @@ import {
 
 export interface CategoryBudgetData {
   today: DateKey;
+  /** Сколько периодов назад от текущего показано (0 — текущий): по нему решается, можно ли идти вперёд. */
+  offset: number;
   startDay: number;
   budget: CategoryBudget;
   /** «Декабрь» (или «10 дек – 9 янв» при начале месяца не с 1-го). */
@@ -63,6 +65,7 @@ export function useCategoryBudget(categoryId: string | undefined) {
       setState({
         data: {
           today,
+          offset,
           startDay: settings.monthStartDay,
           budget,
           title: periodTitle(period, settings.monthStartDay, today),
@@ -97,7 +100,8 @@ export function useCategoryBudget(categoryId: string | undefined) {
     data: categoryId ? state.data : null,
     error: state.error,
     missing: !categoryId || state.missing,
-    canGoNext: offset < 0,
+    // По показанным данным, а не по счётчику: пока следующий месяц грузится, заголовок и стрелки согласованы
+    canGoNext: (categoryId ? (state.data?.offset ?? offset) : 0) < 0,
     goPrev: () => setOffset((value) => value - 1),
     goNext: () => setOffset((value) => Math.min(0, value + 1)),
     /** Общий месячный лимит категории; null — без лимита. */

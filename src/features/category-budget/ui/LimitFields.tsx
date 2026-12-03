@@ -8,9 +8,52 @@ import { Field } from '@/shared/ui/Field';
 import { checkLimit, limitText } from '../model/limitForm';
 
 /**
+ * Поле лимита с кнопкой сохранения. Держит свой черновик: родитель пересоздаёт поле (`key`) только когда изменилось
+ * его собственное сохранённое значение, поэтому сохранение соседнего поля чужой черновик не стирает. Кнопка недоступна,
+ * пока значение не изменилось; при неверном вводе она активна, а нажатие показывает ошибку (на Android нажатие кнопки не
+ * снимает фокус с поля, и ошибка «после ухода из поля» иначе не появилась бы).
+ */
+function LimitField({
+  label,
+  hint,
+  saved,
+  saveLabel,
+  onSave,
+}: {
+  label: string;
+  hint: string;
+  saved: Kopecks | null;
+  saveLabel: string;
+  onSave: (value: Kopecks | null) => void;
+}) {
+  const [text, setText] = useState(() => limitText(saved));
+  const [touched, setTouched] = useState(false);
+  const check = checkLimit(text);
+  const unchanged = check.ok && check.value === saved;
+  return (
+    <View style={styles.group}>
+      <Field
+        label={label}
+        hint={hint}
+        keyboardType="numeric"
+        value={text}
+        onChangeText={setText}
+        onBlur={() => setTouched(true)}
+        error={touched && !check.ok ? check.error : undefined}
+      />
+      <ActionButton
+        label={saveLabel}
+        variant="secondary"
+        disabled={unchanged}
+        onPress={() => (check.ok ? onSave(check.value) : setTouched(true))}
+      />
+    </View>
+  );
+}
+
+/**
  * Лимиты категории: общий («Лимит в месяц») и только на выбранный месяц. Каждый сохраняется своей кнопкой; пустой общий
- * лимит — без лимита, пустой лимит месяца (или «Сбросить») возвращает общий. Поля начинаются с сохранённых значений,
- * поэтому при смене месяца страница создаёт компонент заново (`key`). Ошибка показывается, когда из поля ушли.
+ * лимит — без лимита, пустой лимит месяца (или «Сбросить») возвращает общий. Поля начинаются с сохранённых значений.
  */
 export function LimitFields({
   monthlyLimit,
@@ -26,15 +69,6 @@ export function LimitFields({
   onSaveLimit: (limit: Kopecks | null) => void;
   onSaveOverride: (amount: Kopecks | null) => void;
 }) {
-  const [limit, setLimit] = useState(() => limitText(monthlyLimit));
-  const [month, setMonth] = useState(() => limitText(override));
-  const [touched, setTouched] = useState({ limit: false, month: false });
-  const limitCheck = checkLimit(limit);
-  const monthCheck = checkLimit(month);
-  const limitChanged = limitCheck.ok && limitCheck.value !== monthlyLimit;
-  const monthChanged = monthCheck.ok && monthCheck.value !== override;
-  const touch = (field: 'limit' | 'month') => setTouched((current) => ({ ...current, [field]: true }));
-
   const acting = override === null ? monthlyLimit : override;
   const actingHint =
     acting === null
@@ -45,61 +79,47 @@ export function LimitFields({
 
   return (
     <View style={styles.root}>
-      <Field
+      <LimitField
+        key={`limit-${monthlyLimit}`}
         label="Лимит в месяц, ₽"
         hint="Пусто — без лимита"
-        keyboardType="numeric"
-        value={limit}
-        onChangeText={setLimit}
-        onBlur={() => touch('limit')}
-        error={touched.limit && !limitCheck.ok ? limitCheck.error : undefined}
+        saved={monthlyLimit}
+        saveLabel="Сохранить лимит"
+        onSave={onSaveLimit}
       />
-      <ActionButton
-        label="Сохранить лимит"
-        variant="secondary"
-        disabled={!limitChanged}
-        onPress={() => {
-          if (limitCheck.ok) onSaveLimit(limitCheck.value);
-        }}
-      />
-      <Field
+      <MonthLimit
+        // «Сбросить» очищает поле: оно пересоздаётся вместе со сменой сохранённого значения
+        key={`month-${override}`}
         label={`Только на ${periodTitle.toLowerCase()}, ₽`}
         hint={actingHint}
-        keyboardType="numeric"
-        value={month}
-        onChangeText={setMonth}
-        onBlur={() => touch('month')}
-        error={touched.month && !monthCheck.ok ? monthCheck.error : undefined}
+        saved={override}
+        onSave={onSaveOverride}
       />
-      <View style={styles.pair}>
-        <View style={styles.half}>
-          <ActionButton
-            label="Сохранить на месяц"
-            variant="secondary"
-            disabled={!monthChanged}
-            onPress={() => {
-              if (monthCheck.ok) onSaveOverride(monthCheck.value);
-            }}
-          />
-        </View>
-        <View style={styles.half}>
-          <ActionButton
-            label="Сбросить"
-            variant="secondary"
-            disabled={override === null}
-            onPress={() => {
-              setMonth('');
-              onSaveOverride(null);
-            }}
-          />
-        </View>
-      </View>
+    </View>
+  );
+}
+
+/** Лимит месяца: поле, «Сохранить на месяц» и «Сбросить» (снимает переопределение). */
+function MonthLimit({
+  label,
+  hint,
+  saved,
+  onSave,
+}: {
+  label: string;
+  hint: string;
+  saved: Kopecks | null;
+  onSave: (value: Kopecks | null) => void;
+}) {
+  return (
+    <View style={styles.group}>
+      <LimitField label={label} hint={hint} saved={saved} saveLabel="Сохранить на месяц" onSave={onSave} />
+      <ActionButton label="Сбросить" variant="secondary" disabled={saved === null} onPress={() => onSave(null)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 12 },
-  pair: { flexDirection: 'row', gap: 12 },
-  half: { flex: 1 },
+  root: { gap: 20 },
+  group: { gap: 12 },
 });

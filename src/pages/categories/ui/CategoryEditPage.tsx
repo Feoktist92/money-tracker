@@ -16,7 +16,7 @@ import { formatMoney } from '@/shared/lib/money';
 import { Screen } from '@/shared/ui/Screen';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 
-import { goBack } from '../model/goBack';
+import { goBack } from '@/shared/lib/navigation';
 
 interface Loaded {
   draft: CategoryDraft;

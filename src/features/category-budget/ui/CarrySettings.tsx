@@ -34,10 +34,13 @@ export function CarrySettings({
   return (
     <View style={styles.root}>
       <Chips
-        label="Перенос остатка"
+        label="Режим"
         options={CARRY_MODES}
         value={mode}
-        onChange={(carryMode) => onChange({ carryMode, carryStart: carryMode === 'none' ? null : carryStart })}
+        onChange={(carryMode) => {
+          // тот же режим повторно не пишем: запись перезагружает все экраны
+          if (carryMode !== mode) onChange({ carryMode, carryStart: carryMode === 'none' ? null : carryStart });
+        }}
       />
       <AppText variant="caption" color={t.inkSecondary}>
         {hint}
@@ -51,7 +54,9 @@ export function CarrySettings({
               { value: 'month', label: 'С этого месяца' },
             ]}
             value={choice}
-            onChange={(next) => onChange({ carryMode: mode, carryStart: next === 'first' ? null : period })}
+            onChange={(next) => {
+              if (next !== choice) onChange({ carryMode: mode, carryStart: next === 'first' ? null : period });
+            }}
           />
           {choice === 'other' && startTitle ? (
             <AppText variant="caption" color={t.inkSecondary}>

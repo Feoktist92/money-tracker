@@ -3,9 +3,10 @@ import { act, create } from 'react-test-renderer';
 
 import { MonthSummary } from './MonthSummary';
 
-const NB = ' ';
+const NB = '\u00A0';
 const month = {
   period: '2026-12',
+  hasLimit: true,
   limit: 500_000,
   carryIn: 60_000,
   available: 560_000,

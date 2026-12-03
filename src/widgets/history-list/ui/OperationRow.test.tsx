@@ -5,7 +5,7 @@ import type { HistoryRow } from '@/entities/transaction';
 
 import { OperationRow } from './TransactionRow';
 
-const NB = ' ';
+const NB = '\u00A0';
 const row: HistoryRow = {
   id: 'tx1',
   type: 'expense',
