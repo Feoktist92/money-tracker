@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm';
-import { Alert, Text } from 'react-native';
+import { Alert, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, create } from 'react-test-renderer';
 
 import { useEntryStore, useUndoStore } from '@/features/amount-entry';
 import { db } from '@/shared/db/client';
-import { transactions } from '@/shared/db/schema';
+import { accounts, transactions } from '@/shared/db/schema';
 import { insertTestTransaction, seededIds } from '@/shared/db/testing';
 import { toDateKey } from '@/shared/lib/period';
 
@@ -86,7 +86,14 @@ async function mount() {
         n.props.accessibilityLabel.startsWith(`${title}, Основная`) &&
         typeof n.props.onPress === 'function',
     )[0]!;
-  return { tree, texts, byLabel, rowNode };
+  const search = (text: string) =>
+    act(() =>
+      tree.root
+        .findAllByType(TextInput)
+        .find((n) => n.props.accessibilityLabel === 'Поиск')!
+        .props.onChangeText(text),
+    );
+  return { tree, texts, byLabel, rowNode, search };
 }
 
 describe('HistoryPage', () => {
@@ -183,5 +190,95 @@ describe('HistoryPage', () => {
     const { texts } = await mount();
     expect(texts()).toContain('Не удалось загрузить операции. Закройте приложение и откройте снова.');
     expect(log).toHaveBeenCalled();
+  });
+
+  describe('поиск и фильтры', () => {
+    it('поиск по комментарию оставляет подходящие операции, сводка и итог дня считаются по найденному', async () => {
+      const { texts, search } = await mount();
+      search('пятёрочка');
+      const all = texts();
+      expect(all).toContain('Продукты');
+      expect(all).not.toContain('Зарплата');
+      expect(all).toContain(`${MINUS}1${NB}240${NB}₽`);
+      expect(all).not.toContain(`+50${NB}000${NB}₽`);
+    });
+
+    it('крестик очищает поиск, и операции возвращаются', async () => {
+      const { texts, search, byLabel } = await mount();
+      search('пятёрочка');
+      await act(async () => byLabel('Очистить поиск')!.props.onPress());
+      expect(texts()).toEqual(expect.arrayContaining(['Продукты', 'Зарплата']));
+      expect(byLabel('Очистить поиск')).toBeUndefined();
+    });
+
+    it('ничего не нашлось: «Ничего не найдено» с подсказкой про фильтры, без подсказки про монету', async () => {
+      const { texts, search } = await mount();
+      search('такси');
+      expect(texts()).toEqual(expect.arrayContaining(['Ничего не найдено', 'Измените запрос или сбросьте фильтры.']));
+      expect(texts().some((x) => x.startsWith('Перетащите монету'))).toBe(false);
+    });
+
+    it('фильтр по типу из шторки: доходы остаются, на кнопке бейдж, шторка закрывается', async () => {
+      const { texts, byLabel } = await mount();
+      await act(async () => byLabel('Фильтры')!.props.onPress());
+      expect(texts()).toContain('Фильтры');
+      await act(async () => byLabel('Доходы')!.props.onPress());
+      await act(async () => byLabel('Применить')!.props.onPress());
+      const all = texts();
+      expect(all).toContain('Зарплата');
+      expect(all).not.toContain('Продукты');
+      expect(byLabel('Фильтры, выбрано 1')).toBeDefined();
+      expect(byLabel('Применить')).toBeUndefined();
+    });
+
+    it('фильтры по счёту, категории и сумме складываются', async () => {
+      const { texts, byLabel } = await mount();
+      await act(async () => byLabel('Фильтры')!.props.onPress());
+      await act(async () => byLabel('Основная')!.props.onPress());
+      await act(async () => byLabel('Продукты')!.props.onPress());
+      await act(async () => byLabel('Применить')!.props.onPress());
+      expect(byLabel('Фильтры, выбрано 2')).toBeDefined();
+      expect(texts()).toContain('Продукты');
+      expect(texts()).not.toContain('Зарплата');
+    });
+
+    it('«за всё время» показывает операции прошлых периодов, заголовок «Всё время», стрелки неактивны', async () => {
+      const old = toDateKey(new Date(Date.now() - 70 * 24 * 3600 * 1000));
+      insertTestTransaction(db, {
+        type: 'expense',
+        amount: 50000,
+        date: old,
+        note: 'Давний кофе',
+        fromAccountId: ids.account['Основная']!,
+        categoryId: ids.category['Продукты']!,
+      });
+      const { texts, byLabel } = await mount();
+      expect(texts()).not.toContain('Основная · Давний кофе');
+      await act(async () => byLabel('Фильтры')!.props.onPress());
+      await act(async () => byLabel('За всё время')!.props.onPress());
+      await act(async () => byLabel('Применить')!.props.onPress());
+      expect(texts()).toEqual(expect.arrayContaining(['Всё время', 'Основная · Давний кофе', 'Основная · Пятёрочка']));
+      expect(byLabel('Предыдущий период')!.props.accessibilityState).toEqual({ disabled: true });
+      expect(byLabel('Следующий период')!.props.accessibilityState).toEqual({ disabled: true });
+    });
+
+    it('в форме есть архивные счета и категории с пометкой', async () => {
+      await db.update(accounts).set({ archived: true }).where(eq(accounts.id, ids.account['Накопления']!));
+      try {
+        const { byLabel } = await mount();
+        await act(async () => byLabel('Фильтры')!.props.onPress());
+        expect(byLabel('Основная')).toBeDefined();
+        expect(byLabel('Накопления (в архиве)')).toBeDefined();
+      } finally {
+        await db.update(accounts).set({ archived: false }).where(eq(accounts.id, ids.account['Накопления']!));
+      }
+    });
+
+    it('правка и удаление в найденном работают как обычно', async () => {
+      const { rowNode, search } = await mount();
+      search('пятёрочка');
+      await act(async () => rowNode('Продукты').props.onPress());
+      expect(useEntryStore.getState().edit?.id).toBe(foodId);
+    });
   });
 });

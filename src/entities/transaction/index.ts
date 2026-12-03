@@ -17,4 +17,5 @@ export {
   type PeriodSummary,
   summarizePeriod,
 } from './model/history';
+export { activeFilterCount, ALL_TIME, EMPTY_FILTER, filterRows, type HistoryFilter } from './model/historyFilter';
 export { getLastAccountForCategory, getRecentAmounts } from './model/suggestions';

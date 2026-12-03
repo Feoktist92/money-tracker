@@ -40,6 +40,9 @@ export function HistoryList({
       sections={sections}
       keyExtractor={(row) => row.id}
       stickySectionHeadersEnabled
+      // Поле поиска над списком: тап по строке и свайп работают при открытой клавиатуре, прокрутка её прячет
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       ListHeaderComponent={header}
       renderSectionHeader={({ section }) => <DayHeader date={section.date} total={section.total} today={today} />}
       renderItem={({ item, index, section }) => (

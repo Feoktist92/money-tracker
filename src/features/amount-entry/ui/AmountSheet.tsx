@@ -13,7 +13,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { useEntryStore } from '../model/entryStore';
 import { previewFits, sheetBottomPadding } from '../model/sheetLayout';
 import { startSlideIn } from '../model/slideIn';
-import { useKeyboardInset } from '../model/useKeyboardInset';
+import { useKeyboardInset } from '@/shared/lib/keyboard';
 import {
   actionLabel,
   afterLine,

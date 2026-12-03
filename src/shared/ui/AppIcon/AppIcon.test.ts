@@ -10,7 +10,16 @@ describe('AppIcon', () => {
   });
 
   it('значки интерфейса зарегистрированы', () => {
-    for (const name of ['chevron-down', 'arrow-down-right', 'bell', 'delete', 'message-square'])
+    for (const name of [
+      'chevron-down',
+      'arrow-down-right',
+      'bell',
+      'delete',
+      'message-square',
+      'search',
+      'x',
+      'sliders-horizontal',
+    ])
       expect(name in ICONS).toBe(true);
   });
 
