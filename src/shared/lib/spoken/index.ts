@@ -1,0 +1,1 @@
+export { formatRublesSpoken } from './spoken';

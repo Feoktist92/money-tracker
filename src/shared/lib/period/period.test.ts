@@ -1,5 +1,6 @@
 import {
   addDays,
+  comparableRanges,
   comparePeriods,
   dayLabel,
   daysLeftInPeriod,
@@ -10,9 +11,11 @@ import {
   monthNameGenitive,
   monthNameNominative,
   monthOf,
+  monthShortName,
   monthTitle,
   periodOf,
   periodRange,
+  periodsDiff,
   periodsBetween,
   periodTitle,
   shiftPeriod,
@@ -214,5 +217,93 @@ describe('isPeriodKey', () => {
     for (const bad of ['2026-13', '2026-00', '2026-1', '2026-10-05', '26-10', '', 'октябрь', ' 2026-10']) {
       expect(isPeriodKey(bad)).toBe(false);
     }
+  });
+});
+
+describe('comparableRanges', () => {
+  it('идущий период: с начала до сегодня включительно против того же отрезка прошлого периода', () => {
+    expect(comparableRanges('2026-12', '2026-12-03', 1)).toEqual({
+      current: { start: '2026-12-01', endExclusive: '2026-12-04' },
+      previous: { start: '2026-11-01', endExclusive: '2026-11-04' },
+      partial: true,
+      previousLabel: '1–3 ноября',
+    });
+  });
+
+  it('первый день периода: отрезок из одного дня', () => {
+    const ranges = comparableRanges('2026-12', '2026-12-01', 1);
+    expect(ranges.previous).toEqual({ start: '2026-11-01', endExclusive: '2026-11-02' });
+    expect(ranges.previousLabel).toBe('1 ноября');
+  });
+
+  it('завершённый период сравнивается целиком с предыдущим', () => {
+    expect(comparableRanges('2026-11', '2026-12-03', 1)).toEqual({
+      current: { start: '2026-11-01', endExclusive: '2026-12-01' },
+      previous: { start: '2026-10-01', endExclusive: '2026-11-01' },
+      partial: false,
+      previousLabel: 'в октябре',
+    });
+  });
+
+  it('прошлый период из прошлого года называется с годом', () => {
+    expect(comparableRanges('2026-01', '2026-03-10', 1).previousLabel).toBe('в декабре 2025');
+  });
+
+  it('отрезок идущего периода дольше прошлого: 31 марта против февраля — февраль целиком', () => {
+    const ranges = comparableRanges('2026-03', '2026-03-31', 1);
+    expect(ranges.previous).toEqual({ start: '2026-02-01', endExclusive: '2026-03-01' });
+    expect(ranges.previousLabel).toBe('в феврале');
+    expect(ranges.current.endExclusive).toBe('2026-04-01');
+  });
+
+  it('конец идущего периода совпадает с концом — отрезок равен периоду', () => {
+    const ranges = comparableRanges('2026-10', '2026-10-31', 1);
+    expect(ranges.current).toEqual({ start: '2026-10-01', endExclusive: '2026-11-01' });
+    expect(ranges.previous).toEqual({ start: '2026-09-01', endExclusive: '2026-10-01' });
+  });
+
+  it('начало периода с 10-го: 15 декабря — шестой день периода, начатого 10 декабря', () => {
+    const ranges = comparableRanges('2026-12', '2026-12-15', 10);
+    expect(ranges.current).toEqual({ start: '2026-12-10', endExclusive: '2026-12-16' });
+    expect(ranges.previous).toEqual({ start: '2026-11-10', endExclusive: '2026-11-16' });
+    expect(ranges.previousLabel).toBe('10–15 ноября');
+  });
+
+  it('начало с 10-го, завершённый период: подпись датами', () => {
+    expect(comparableRanges('2026-10', '2026-12-15', 10)).toMatchObject({
+      partial: false,
+      previousLabel: '10 сен – 9 окт',
+    });
+  });
+
+  it('отрезок через границу месяцев: 3 января при старте с 28-го — седьмой день периода, начатого 28 декабря', () => {
+    const ranges = comparableRanges('2026-12', '2027-01-03', 28);
+    expect(ranges.current).toEqual({ start: '2026-12-28', endExclusive: '2027-01-04' });
+    expect(ranges.previous).toEqual({ start: '2026-11-28', endExclusive: '2026-12-05' });
+    expect(ranges.previousLabel).toBe('28 ноя – 4 дек');
+  });
+
+  it('30 декабря при старте с 28-го — отрезок в пределах месяца', () => {
+    expect(comparableRanges('2026-12', '2026-12-30', 28).previousLabel).toBe('28–30 ноября');
+  });
+
+  it('будущий период — ошибка', () => {
+    expect(() => comparableRanges('2027-01', '2026-12-03', 1)).toThrow(RangeError);
+  });
+});
+
+describe('monthShortName и periodsDiff', () => {
+  it('короткое название с заглавной', () => {
+    expect(monthShortName('2026-12')).toBe('Дек');
+    expect(monthShortName('2026-05')).toBe('Мая');
+    expect(monthShortName('2026-01')).toBe('Янв');
+  });
+
+  it('разность периодов со знаком, через границу года', () => {
+    expect(periodsDiff('2026-10', '2026-12')).toBe(2);
+    expect(periodsDiff('2026-12', '2026-10')).toBe(-2);
+    expect(periodsDiff('2025-11', '2026-02')).toBe(3);
+    expect(periodsDiff('2026-10', '2026-10')).toBe(0);
+    expect(() => periodsDiff('2026-13', '2026-10')).toThrow(RangeError);
   });
 });

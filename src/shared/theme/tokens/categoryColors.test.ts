@@ -1,4 +1,13 @@
-import { categoryColors, CATEGORY_COLOR_KEYS, COLOR_NAMES, coinColors, resolveCategoryColor, tokens } from './tokens';
+import {
+  categoryColors,
+  CATEGORY_COLOR_KEYS,
+  CHART_COLOR_ORDER,
+  chartRestColor,
+  COLOR_NAMES,
+  coinColors,
+  resolveCategoryColor,
+  tokens,
+} from './tokens';
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -52,5 +61,26 @@ describe('COLOR_NAMES', () => {
     ]) {
       expect(COLOR_NAMES[key]).toMatch(/^[А-ЯЁ][а-яё-]+$/);
     }
+  });
+});
+
+describe.each(['light', 'dark'] as const)('палитра диаграмм (%s)', (theme) => {
+  const t = tokens[theme];
+  const colors = CHART_COLOR_ORDER.map((key) => categoryColors[theme][key].strong);
+
+  it('пять цветов категорий, каждый по одному разу, без серо-стального (он похож на «Остальные»)', () => {
+    expect(new Set(CHART_COLOR_ORDER).size).toBe(5);
+    expect(CHART_COLOR_ORDER).not.toContain('slate');
+    expect(CHART_COLOR_ORDER.every((key) => CATEGORY_COLOR_KEYS.includes(key))).toBe(true);
+  });
+
+  it('сегменты и «Остальные» заметны на панели (≥ 3:1, как у нетекстовых элементов)', () => {
+    for (const color of [...colors, chartRestColor[theme]]) {
+      expect(contrast(color, t.surface)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('«Остальные» не совпадает ни с одним цветом палитры', () => {
+    expect(colors).not.toContain(chartRestColor[theme]);
   });
 });

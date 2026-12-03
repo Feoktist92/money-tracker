@@ -27,4 +27,16 @@ export {
   type Tag,
   TAG_NAME_MAX,
 } from './model/tags';
+export {
+  type CategoryTotal,
+  type DateRange,
+  getCategoryTotals,
+  getPeriodTotals,
+  getTagTotals,
+  getTotals,
+  type PeriodTotals,
+  type ReportType,
+  type TagTotal,
+  type Total,
+} from './model/reports';
 export { getLastAccountForCategory, getRecentAmounts } from './model/suggestions';

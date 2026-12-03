@@ -107,6 +107,17 @@ export type CategoryColor = keyof (typeof categoryColors)['light'];
 /** Порядок цветов в выборе формы категории. */
 export const CATEGORY_COLOR_KEYS = Object.keys(categoryColors.light) as CategoryColor[];
 
+/**
+ * Палитра диаграмм отчётов (пять цветов): сегменты кольца красятся по порядку ими, а не цветом категории (у большинства
+ * категорий он один — кольцо из одноцветных сегментов не читается). Порядок подобран так, чтобы соседи различались.
+ */
+export const CHART_COLOR_ORDER: readonly CategoryColor[] = ['violet', 'teal', 'magenta', 'blue', 'green'];
+/**
+ * Сегмент «Остальные»: нейтральный серый. Серо-стальной цвет категорий в палитру не входит: он слишком похож на
+ * «Остальные», и два соседних серых сегмента на кольце не различить.
+ */
+export const chartRestColor = { light: '#858BA3', dark: '#7A7F96' } as const;
+
 /** Русские названия цветов для озвучивания и подписей выбора. */
 export const COLOR_NAMES: Readonly<Record<CategoryColor | CoinColor, string>> = {
   violet: 'Фиолетовый',
