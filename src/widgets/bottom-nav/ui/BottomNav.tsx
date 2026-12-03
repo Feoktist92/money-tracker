@@ -41,7 +41,8 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
             onPress={onPress}
             style={styles.item}
           >
-            <View style={[styles.indicator, focused && { backgroundColor: t.tonal }]}>
+            {/* collapsable={false}: у неактивного пункта фона нет, и Android сплющивает вью; при включении фона скругление теряется */}
+            <View collapsable={false} style={[styles.indicator, focused && { backgroundColor: t.tonal }]}>
               <item.Icon size={24} strokeWidth={1.8} color={focused ? t.accent : t.inkSecondary} />
             </View>
             <AppText variant="caption" weight={focused ? 600 : 500} color={focused ? t.ink : t.inkSecondary}>
