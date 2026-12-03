@@ -31,6 +31,14 @@ describe('PeriodBar', () => {
     expect(texts().filter((x) => x === `0${NB}₽`)).toHaveLength(2);
   });
 
+  it('период не выбирается: обе стрелки недоступны и не листают', () => {
+    const { button, onPrev, onNext } = render({ navigable: false, canGoNext: true });
+    expect(button('Предыдущий период').props.accessibilityState).toEqual({ disabled: true });
+    expect(button('Следующий период').props.accessibilityState).toEqual({ disabled: true });
+    expect(onPrev).not.toHaveBeenCalled();
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
   it('стрелки листают периоды; «вперёд» недоступна на текущем', () => {
     const { button, onPrev, onNext } = render({ canGoNext: false });
     act(() => button('Предыдущий период').props.onPress());

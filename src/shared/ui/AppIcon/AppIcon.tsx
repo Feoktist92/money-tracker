@@ -46,10 +46,12 @@ import {
   Receipt,
   RefreshCw,
   Scissors,
+  Search,
   Shapes,
   Shirt,
   ShoppingBag,
   ShoppingBasket,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   TrendingUp,
@@ -59,6 +61,7 @@ import {
   Wallet,
   Wifi,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react-native';
 
@@ -122,6 +125,9 @@ export const ICONS: Readonly<Record<string, LucideIcon>> = {
   wifi: Wifi,
   wrench: Wrench,
   zap: Zap,
+  search: Search,
+  x: X,
+  'sliders-horizontal': SlidersHorizontal,
 };
 
 /** Русские названия значков для TalkBack (подписи кнопок выбора значка): по одному на каждый ключ ICONS. */
@@ -184,6 +190,9 @@ export const ICON_NAMES: Readonly<Record<string, string>> = {
   wifi: 'вайфай',
   wrench: 'гаечный ключ',
   zap: 'молния',
+  search: 'лупа',
+  x: 'крестик',
+  'sliders-horizontal': 'фильтры',
 };
 
 /** Значки, из которых выбирают для счёта (accounts.icon). */

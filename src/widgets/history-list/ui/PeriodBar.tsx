@@ -40,6 +40,7 @@ function ArrowButton({
 export function PeriodBar({
   title,
   canGoNext,
+  navigable = true,
   onPrev,
   onNext,
   expense,
@@ -47,6 +48,8 @@ export function PeriodBar({
 }: {
   title: string;
   canGoNext: boolean;
+  /** false — период не выбирается (поиск «за всё время»): обе стрелки неактивны. */
+  navigable?: boolean;
   onPrev: () => void;
   onNext: () => void;
   expense: Kopecks;
@@ -58,11 +61,11 @@ export function PeriodBar({
   return (
     <View style={styles.root}>
       <View style={styles.nav}>
-        <ArrowButton label="Предыдущий период" direction="prev" disabled={false} onPress={onPrev} />
+        <ArrowButton label="Предыдущий период" direction="prev" disabled={!navigable} onPress={onPrev} />
         <AppText variant="titleApp" style={styles.title} numberOfLines={1} accessibilityRole="header">
           {title}
         </AppText>
-        <ArrowButton label="Следующий период" direction="next" disabled={!canGoNext} onPress={onNext} />
+        <ArrowButton label="Следующий период" direction="next" disabled={!navigable || !canGoNext} onPress={onNext} />
       </View>
       <View
         accessible
