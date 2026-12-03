@@ -17,6 +17,7 @@ const base = (patch: Partial<HistoryRow>): HistoryRow => ({
   fromAccount: party('a', 'Основная'),
   toAccount: null,
   category: party('c', 'Продукты'),
+  tags: [],
   ...patch,
 });
 
@@ -33,6 +34,23 @@ describe('rowView', () => {
   it('комментарий добавляется во вторую строку через « · », пробелы по краям обрезаются', () => {
     expect(rowView(base({ note: '  Пятёрочка ' }), TODAY).subtitle).toBe('Основная · Пятёрочка');
     expect(rowView(base({ note: '   ' }), TODAY).subtitle).toBe('Основная');
+  });
+
+  it('теги идут после комментария через « · » с «#», TalkBack читает их без «#»', () => {
+    const tags = [
+      { id: 't2', name: 'дом' },
+      { id: 't1', name: 'еда' },
+    ];
+    const view = rowView(base({ note: 'Пятёрочка', tags }), TODAY);
+    expect(view.subtitle).toBe('Основная · Пятёрочка · #дом #еда');
+    expect(view.label).toContain('комментарий: Пятёрочка, теги: дом, еда');
+    expect(rowView(base({ tags }), TODAY).subtitle).toBe('Основная · #дом #еда');
+  });
+
+  it('без тегов во второй строке и подписи ничего лишнего', () => {
+    const view = rowView(base({}), TODAY);
+    expect(view.subtitle).toBe('Основная');
+    expect(view.label).not.toContain('теги');
   });
 
   it('доход: «+» и счёт-получатель', () => {

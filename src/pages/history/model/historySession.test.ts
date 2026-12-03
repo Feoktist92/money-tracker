@@ -13,6 +13,7 @@ const row = (patch: Partial<HistoryRow>): HistoryRow => ({
   fromAccount: party('main', 'Основная'),
   toAccount: null,
   category: party('food', 'Продукты'),
+  tags: [],
   ...patch,
 });
 
@@ -56,6 +57,7 @@ describe('editFromRow', () => {
       today: '2026-10-30',
       expression: '1240',
       note: 'Пятёрочка',
+      tagIds: [],
     });
   });
 

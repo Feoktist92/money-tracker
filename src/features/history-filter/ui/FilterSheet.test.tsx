@@ -91,6 +91,7 @@ describe('FilterSheet', () => {
       allTime: true,
       accountIds: ['a1'],
       categoryIds: ['c2', 'c3'],
+      tagIds: [],
       amountMin: 10000,
       amountMax: 500050,
     });
@@ -169,6 +170,22 @@ describe('FilterSheet', () => {
     act(() => handlers['keyboardDidHide']!({ endCoordinates: { height: 0 } }));
     expect(button('Применить')).toBeDefined();
     jest.restoreAllMocks();
+  });
+
+  it('раздел «Теги»: теги выбираются и попадают в фильтр; без тегов раздела нет', () => {
+    const onApply = jest.fn();
+    const withTags = render({
+      onApply,
+      tags: [
+        { value: 't1', label: 'еда' },
+        { value: 't2', label: 'дом' },
+      ],
+    });
+    expect(withTags.texts()).toContain('Теги');
+    withTags.press('дом');
+    withTags.press('Применить');
+    expect(onApply).toHaveBeenCalledWith({ ...EMPTY_FILTER, tagIds: ['t2'] });
+    expect(render().texts()).not.toContain('Теги');
   });
 
   it('без счетов и категорий соответствующие разделы не показываются', () => {

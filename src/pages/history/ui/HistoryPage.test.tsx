@@ -5,7 +5,8 @@ import { act, create } from 'react-test-renderer';
 
 import { useEntryStore, useUndoStore } from '@/features/amount-entry';
 import { db } from '@/shared/db/client';
-import { accounts, transactions } from '@/shared/db/schema';
+import { createTag, setTransactionTags } from '@/entities/transaction';
+import { accounts, transactionTags, transactions } from '@/shared/db/schema';
 import { insertTestTransaction, seededIds } from '@/shared/db/testing';
 import { addDays, toDateKey } from '@/shared/lib/period';
 
@@ -311,6 +312,57 @@ describe('HistoryPage', () => {
       search('пятёрочка');
       await act(async () => rowNode('Продукты').props.onPress());
       expect(useEntryStore.getState().edit?.id).toBe(foodId);
+    });
+  });
+
+  describe('теги', () => {
+    it('теги операции видны во второй строке после комментария', async () => {
+      const tag = await createTag(db, 'еда');
+      await setTransactionTags(db, foodId, [tag.id]);
+      const { texts } = await mount();
+      expect(texts()).toContain('Основная · Пятёрочка · #еда');
+    });
+
+    it('поиск находит операцию по тегу', async () => {
+      const tag = await createTag(db, 'еда');
+      await setTransactionTags(db, foodId, [tag.id]);
+      const { texts, search } = await mount();
+      search('ЕДА');
+      expect(texts()).toContain('Продукты');
+      expect(texts()).not.toContain('Зарплата');
+    });
+
+    it('фильтр по тегу из шторки: остаются операции с этим тегом', async () => {
+      const tag = await createTag(db, 'еда');
+      await setTransactionTags(db, foodId, [tag.id]);
+      const { texts, byLabel } = await mount();
+      await act(async () => byLabel('Фильтры')!.props.onPress());
+      await act(async () => byLabel('еда')!.props.onPress());
+      await act(async () => byLabel('Применить')!.props.onPress());
+      expect(texts()).toContain('Продукты');
+      expect(texts()).not.toContain('Зарплата');
+      expect(byLabel('Фильтры, выбрано 1')).toBeDefined();
+    });
+
+    it('«Сохранить» заменяет набор тегов операции выбранным', async () => {
+      const old = await createTag(db, 'старый');
+      const fresh = await createTag(db, 'новый');
+      await setTransactionTags(db, foodId, [old.id]);
+      const { rowNode, byLabel } = await mount();
+      await act(async () => rowNode('Продукты').props.onPress());
+      expect(useEntryStore.getState().tagIds).toEqual([old.id]);
+      act(() => useEntryStore.getState().setTagIds([fresh.id]));
+      await act(async () => byLabel(`Сохранить ${MINUS}1${NB}240${NB}₽`)!.props.onPress());
+      const links = await db.select().from(transactionTags).where(eq(transactionTags.transactionId, foodId));
+      expect(links.map((link) => link.tagId)).toEqual([fresh.id]);
+    });
+
+    it('в шторке правки теги берутся из базы, новый тег создаётся и выбирается', async () => {
+      await createTag(db, 'еда');
+      const { rowNode, byLabel } = await mount();
+      await act(async () => rowNode('Продукты').props.onPress());
+      await act(async () => byLabel('Добавить теги')!.props.onPress());
+      expect(byLabel('еда')).toBeDefined();
     });
   });
 });

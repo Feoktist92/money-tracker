@@ -283,6 +283,7 @@ const row = (patch: Partial<HistoryRow> & Pick<HistoryRow, 'id' | 'type' | 'amou
   fromAccount: null,
   toAccount: null,
   category: null,
+  tags: [],
   ...patch,
 });
 

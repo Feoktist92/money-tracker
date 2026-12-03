@@ -61,6 +61,8 @@ export function BudgetPage() {
       <AmountSheet
         info={flow.info}
         recent={flow.recent}
+        tags={data.tags}
+        onCreateTag={flow.addTag}
         onRecord={flow.record}
         preview={
           previewRow

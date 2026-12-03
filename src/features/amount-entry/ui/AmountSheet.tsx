@@ -23,10 +23,12 @@ import {
   type EntryDraft,
   type EntryInfo,
   type EntrySession,
+  type Party,
 } from '../model/session';
 import { DateSheet } from './DateSheet';
 import { Keypad } from './Keypad';
 import { PartiesSheet } from './PartiesSheet';
+import { TagsSheet } from './TagsSheet';
 
 export interface AmountSheetProps {
   /** Цифры для строки «Останется» (обзор бюджета и балансы счетов со страницы). */
@@ -42,6 +44,10 @@ export interface AmountSheetProps {
    * счёт и категорию задаёт бросок монеты.
    */
   choices?: EntryChoices;
+  /** Все теги: если переданы вместе с `onCreateTag`, в шторке появляется строка «Теги». */
+  tags?: readonly Party[];
+  /** Создаёт тег по названию (страница пишет в базу) и возвращает его; повтор названия возвращает существующий. */
+  onCreateTag?: (name: string) => Promise<Party>;
   /**
    * Чья это шторка. Вкладки смонтированы одновременно и читают одно хранилище, поэтому каждая шторка показывается только
    * для своего вида сессии: 'record' — новая запись (главный экран), 'edit' — правка операции (история).
@@ -72,6 +78,8 @@ function SheetBody({
   preview,
   onRecord,
   choices,
+  tags,
+  onCreateTag,
 }: AmountSheetProps & { session: EntrySession }) {
   const t = useTokens();
   const insets = useSafeAreaInsets();
@@ -90,9 +98,15 @@ function SheetBody({
   const dayOffset = useEntryStore((state) => state.dayOffset);
   const note = useEntryStore((state) => state.note);
   const edit = useEntryStore((state) => state.edit);
-  const { press, setExpression, setDayOffset, setNote, setEditDate, retarget, close } = useEntryStore.getState();
-  // Какое окно выбора открыто поверх шторки (правка операции): календарь или счёт и категория
-  const [picker, setPicker] = useState<'date' | 'parties' | null>(null);
+  const tagIds = useEntryStore((state) => state.tagIds);
+  const { press, setExpression, setDayOffset, setNote, setTagIds, setEditDate, retarget, close } =
+    useEntryStore.getState();
+  // Какое окно выбора открыто поверх шторки: календарь и счёт с категорией (правка операции) или теги
+  const [picker, setPicker] = useState<'date' | 'parties' | 'tags' | null>(null);
+  // Теги, созданные в этой шторке: их названия известны сразу, не дожидаясь, пока страница перечитает список
+  const [createdTags, setCreatedTags] = useState<Party[]>([]);
+  const knownTags = [...(tags ?? []), ...createdTags.filter((tag) => !tags?.some((known) => known.id === tag.id))];
+  const selectedTagNames = tagIds.map((id) => knownTags.find((tag) => tag.id === id)?.name).filter(Boolean);
   // Поле открыто сразу, если комментарий уже есть (правка операции), но в фокус оно встаёт только по нажатию на кнопку:
   // иначе системная клавиатура сразу прячет цифровую
   const [noteOpen, setNoteOpen] = useState(note.length > 0);
@@ -250,6 +264,27 @@ function SheetBody({
             </Pressable>
           )}
 
+          {tags && onCreateTag && !noteFocused ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                selectedTagNames.length > 0 ? `Теги: ${selectedTagNames.join(', ')}, изменить` : 'Добавить теги'
+              }
+              onPress={() => setPicker('tags')}
+              style={[styles.noteButton, { backgroundColor: t.key }]}
+            >
+              <AppIcon name="tag" size={18} color={t.inkSecondary} />
+              <AppText
+                variant="label"
+                color={selectedTagNames.length > 0 ? t.ink : t.inkSecondary}
+                numberOfLines={1}
+                style={styles.contextText}
+              >
+                {selectedTagNames.length > 0 ? selectedTagNames.map((name) => `#${name}`).join(' ') : 'Теги'}
+              </AppText>
+            </Pressable>
+          ) : null}
+
           {!noteFocused && <Keypad onPress={press} />}
 
           <Pressable
@@ -264,6 +299,7 @@ function SheetBody({
                   amount,
                   dayOffset,
                   note,
+                  tagIds,
                   ...(edit ? { editId: edit.id, editDate: edit.date } : {}),
                 });
               }
@@ -278,6 +314,19 @@ function SheetBody({
       </Animated.View>
       {picker === 'date' && edit ? (
         <DateSheet value={edit.date} today={edit.today} onSelect={setEditDate} onClose={() => setPicker(null)} />
+      ) : null}
+      {picker === 'tags' && onCreateTag ? (
+        <TagsSheet
+          tags={knownTags}
+          selected={tagIds}
+          onChange={setTagIds}
+          onCreate={async (name) => {
+            const tag = await onCreateTag(name);
+            setCreatedTags((current) => (current.some((known) => known.id === tag.id) ? current : [...current, tag]));
+            return tag;
+          }}
+          onClose={() => setPicker(null)}
+        />
       ) : null}
       {picker === 'parties' && choices ? (
         <PartiesSheet session={session} choices={choices} onChange={retarget} onClose={() => setPicker(null)} />

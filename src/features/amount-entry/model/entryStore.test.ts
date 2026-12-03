@@ -57,7 +57,14 @@ describe('entryStore', () => {
   });
 
   describe('правка существующей операции', () => {
-    const edit = { id: 'tx1', date: '2026-10-28', today: '2026-10-30', expression: '1240', note: 'Пятёрочка' };
+    const edit = {
+      id: 'tx1',
+      date: '2026-10-28',
+      today: '2026-10-30',
+      expression: '1240',
+      note: 'Пятёрочка',
+      tagIds: ['t1'],
+    };
 
     it('open с edit подставляет сумму, комментарий и запоминает id и дату', () => {
       state().open(session, edit);
@@ -77,6 +84,26 @@ describe('entryStore', () => {
       state().open(session, edit);
       state().close();
       expect(state().edit).toBeNull();
+    });
+
+    it('open с edit подставляет теги операции, обычный open и close их сбрасывают', () => {
+      state().open(session, edit);
+      expect(state().tagIds).toEqual(['t1']);
+      state().open(session);
+      expect(state().tagIds).toEqual([]);
+      state().open(session, edit);
+      state().close();
+      expect(state().tagIds).toEqual([]);
+    });
+
+    it('setTagIds меняет набор, не копируя чужой массив из edit; закрытая шторка не принимает', () => {
+      state().open(session, edit);
+      state().setTagIds(['t2', 't3']);
+      expect(state().tagIds).toEqual(['t2', 't3']);
+      expect(edit.tagIds).toEqual(['t1']);
+      state().close();
+      state().setTagIds(['t9']);
+      expect(state().tagIds).toEqual([]);
     });
 
     it('setEditDate меняет дату правки, не трогая остальное; без правки не действует', () => {

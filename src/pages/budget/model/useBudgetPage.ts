@@ -4,6 +4,7 @@ import { getAccountBalances, listAccounts } from '@/entities/account';
 import { type BudgetOverview, getBudgetOverview } from '@/entities/budget';
 import { listCategories } from '@/entities/category';
 import { getSettings } from '@/entities/settings';
+import { listTags } from '@/entities/transaction';
 import { db } from '@/shared/db/client';
 import { useDataVersion } from '@/shared/db/useDataVersion';
 import type { Kopecks } from '@/shared/lib/money';
@@ -14,6 +15,8 @@ export interface BudgetPageData {
   overview: BudgetOverview;
   income: { id: string; name: string; icon: string; color: string }[];
   accounts: { id: string; name: string; icon: string; color: string; balance: Kopecks }[];
+  /** Все теги для выбора в шторке записи. */
+  tags: { id: string; name: string }[];
 }
 
 type State = { data: BudgetPageData | null; error: Error | null };
@@ -21,16 +24,18 @@ type State = { data: BudgetPageData | null; error: Error | null };
 async function load(): Promise<BudgetPageData> {
   const today = toDateKey(new Date());
   const settings = await getSettings(db);
-  const [overview, accounts, balances, income] = await Promise.all([
+  const [overview, accounts, balances, income, tags] = await Promise.all([
     getBudgetOverview(db, today, settings),
     listAccounts(db),
     getAccountBalances(db),
     listCategories(db, 'income'),
+    listTags(db),
   ]);
   return {
     today,
     overview,
     income: income.map(({ id, name, icon, color }) => ({ id, name, icon, color })),
+    tags,
     accounts: accounts.map((a) => ({
       id: a.id,
       name: a.name,

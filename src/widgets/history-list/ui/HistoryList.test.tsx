@@ -21,6 +21,7 @@ const row = (id: string, date: string, amount: number, patch: Partial<HistoryRow
   fromAccount: party('main', 'Основная'),
   toAccount: null,
   category: party('food', 'Продукты'),
+  tags: [],
   ...patch,
 });
 

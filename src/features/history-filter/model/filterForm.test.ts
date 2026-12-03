@@ -63,13 +63,13 @@ describe('validateFilterDraft', () => {
     });
   });
 
-  it('тип, период и выбранные счета и категории переходят в фильтр без изменений', () => {
+  it('тип, период и выбранные счета, категории и теги переходят в фильтр без изменений', () => {
     const result = validateFilterDraft(
-      draft({ type: 'expense', allTime: true, accountIds: ['a1'], categoryIds: ['c1', 'c2'] }),
+      draft({ type: 'expense', allTime: true, accountIds: ['a1'], categoryIds: ['c1', 'c2'], tagIds: ['t1'] }),
     );
     expect(result).toMatchObject({
       ok: true,
-      value: { type: 'expense', allTime: true, accountIds: ['a1'], categoryIds: ['c1', 'c2'] },
+      value: { type: 'expense', allTime: true, accountIds: ['a1'], categoryIds: ['c1', 'c2'], tagIds: ['t1'] },
     });
   });
 });

@@ -78,6 +78,7 @@ describe('buildTransaction', () => {
     amount: 124000,
     dayOffset: 0,
     note: '',
+    tagIds: [],
     ...patch,
   });
 
@@ -138,6 +139,7 @@ describe('buildPatch', () => {
     amount: 124000,
     dayOffset: 0,
     note: 'Магнит',
+    tagIds: ['t1'],
     editId: 'tx1',
     editDate: '2026-10-05',
     ...patch,

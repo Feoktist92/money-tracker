@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { listAccounts, listArchivedAccounts } from '@/entities/account';
 import { listArchivedCategories, listCategories } from '@/entities/category';
+import { listTags } from '@/entities/transaction';
 import type { EntryChoices } from '@/features/amount-entry';
 import type { FilterOption } from '@/features/history-filter';
 import { db } from '@/shared/db/client';
@@ -9,14 +10,22 @@ import { useDataVersion } from '@/shared/db/useDataVersion';
 
 export interface HistoryOptions {
   /** Для формы фильтров: активные и архивные (в истории они остаются). */
-  filter: { accounts: FilterOption[]; expenseCategories: FilterOption[]; incomeCategories: FilterOption[] };
+  filter: {
+    accounts: FilterOption[];
+    expenseCategories: FilterOption[];
+    incomeCategories: FilterOption[];
+    tags: FilterOption[];
+  };
   /** Для шторки правки операции: только активные (текущий архивный шторка добавляет сама). */
   choices: EntryChoices;
+  /** Все теги для выбора в шторке правки. */
+  tags: { id: string; name: string }[];
 }
 
 const EMPTY: HistoryOptions = {
-  filter: { accounts: [], expenseCategories: [], incomeCategories: [] },
+  filter: { accounts: [], expenseCategories: [], incomeCategories: [], tags: [] },
   choices: { accounts: [], expenseCategories: [], incomeCategories: [] },
+  tags: [],
 };
 
 const parties = (list: { id: string; name: string }[]) => list.map(({ id, name }) => ({ id, name }));
@@ -38,26 +47,31 @@ export function useHistoryOptions(enabled: boolean): HistoryOptions {
     if (!enabled) return;
     let cancelled = false;
     (async () => {
-      const [accounts, archivedAccounts, expense, archivedExpense, income, archivedIncome] = await Promise.all([
-        listAccounts(db),
-        listArchivedAccounts(db),
-        listCategories(db, 'expense'),
-        listArchivedCategories(db, 'expense'),
-        listCategories(db, 'income'),
-        listArchivedCategories(db, 'income'),
-      ]);
+      const [accounts, archivedAccounts, expense, archivedExpense, income, archivedIncome, allTags] = await Promise.all(
+        [
+          listAccounts(db),
+          listArchivedAccounts(db),
+          listCategories(db, 'expense'),
+          listArchivedCategories(db, 'expense'),
+          listCategories(db, 'income'),
+          listArchivedCategories(db, 'income'),
+          listTags(db),
+        ],
+      );
       if (cancelled) return;
       setResult({
         filter: {
           accounts: options(accounts, archivedAccounts),
           expenseCategories: options(expense, archivedExpense),
           incomeCategories: options(income, archivedIncome),
+          tags: allTags.map(({ id, name }) => ({ value: id, label: name })),
         },
         choices: {
           accounts: parties(accounts),
           expenseCategories: parties(expense),
           incomeCategories: parties(income),
         },
+        tags: allTags,
       });
     })().catch(() => undefined);
     return () => {

@@ -77,7 +77,13 @@ describe('AmountSheet', () => {
     act(() => useEntryStore.getState().setNote('Пятёрочка'));
     tap(tree, `Записать ${MINUS}1${NB}240${NB}₽`);
     expect(onRecord).toHaveBeenCalledTimes(1);
-    expect(onRecord).toHaveBeenCalledWith({ session: expense, amount: 124000, dayOffset: -1, note: 'Пятёрочка' });
+    expect(onRecord).toHaveBeenCalledWith({
+      session: expense,
+      amount: 124000,
+      dayOffset: -1,
+      note: 'Пятёрочка',
+      tagIds: [],
+    });
   });
 
   it('деление на ноль: записать нельзя', () => {
@@ -225,6 +231,96 @@ describe('AmountSheet', () => {
     }
   });
 
+  describe('теги', () => {
+    const tags = [
+      { id: 't1', name: 'еда' },
+      { id: 't2', name: 'дом' },
+    ];
+    const sheet = (onRecord = jest.fn(), props: Partial<React.ComponentProps<typeof AmountSheet>> = {}) =>
+      render(
+        <AmountSheet
+          info={{}}
+          recent={[]}
+          tags={tags}
+          onCreateTag={async (name) => ({ id: 'new', name })}
+          onRecord={onRecord}
+          {...props}
+        />,
+      );
+
+    it('строка «Теги» есть только если переданы теги и создание', () => {
+      open(expense);
+      expect(pressable(sheet(), 'Добавить теги')).toBeDefined();
+      expect(() =>
+        pressable(render(<AmountSheet info={{}} recent={[]} onRecord={jest.fn()} />), 'Добавить теги'),
+      ).toThrow();
+      expect(() =>
+        pressable(render(<AmountSheet info={{}} recent={[]} tags={tags} onRecord={jest.fn()} />), 'Добавить теги'),
+      ).toThrow();
+    });
+
+    it('выбор тегов показывается в строке и уходит в черновик', () => {
+      open(expense);
+      const onRecord = jest.fn();
+      const tree = sheet(onRecord);
+      type('1', '0');
+      tap(tree, 'Добавить теги');
+      tap(tree, 'дом');
+      tap(tree, 'еда');
+      tap(tree, 'Готово');
+      expect(texts(tree)).toContain('#дом #еда');
+      expect(pressable(tree, 'Теги: дом, еда, изменить')).toBeDefined();
+      tap(tree, `Записать ${MINUS}10${NB}₽`);
+      expect(onRecord).toHaveBeenCalledWith(expect.objectContaining({ tagIds: ['t2', 't1'] }));
+    });
+
+    it('новый тег из окна выбирается и сразу показывается в строке по имени', async () => {
+      open(expense);
+      const tree = sheet();
+      tap(tree, 'Добавить теги');
+      act(() =>
+        tree.root
+          .findAllByType(TextInput)
+          .find((n) => n.props.accessibilityLabel === 'Новый тег')!
+          .props.onChangeText('отпуск'),
+      );
+      await act(async () => pressable(tree, 'Добавить тег').props.onPress());
+      tap(tree, 'Готово');
+      expect(texts(tree)).toContain('#отпуск');
+      expect(useEntryStore.getState().tagIds).toEqual(['new']);
+    });
+
+    it('при правке теги операции подставлены и меняются; в черновике полный набор', () => {
+      act(() =>
+        useEntryStore.getState().open(expense, {
+          id: 'tx1',
+          date: '2026-10-28',
+          today: '2026-10-30',
+          expression: '1240',
+          note: '',
+          tagIds: ['t1'],
+        }),
+      );
+      const onRecord = jest.fn();
+      const tree = render(
+        <AmountSheet
+          mode="edit"
+          info={{}}
+          recent={[]}
+          tags={tags}
+          onCreateTag={async (name) => ({ id: 'new', name })}
+          onRecord={onRecord}
+        />,
+      );
+      expect(texts(tree)).toContain('#еда');
+      tap(tree, 'Теги: еда, изменить');
+      tap(tree, 'еда');
+      tap(tree, 'Готово');
+      tap(tree, `Сохранить ${MINUS}1${NB}240${NB}₽`);
+      expect(onRecord).toHaveBeenCalledWith(expect.objectContaining({ editId: 'tx1', tagIds: [] }));
+    });
+  });
+
   describe('правка операции', () => {
     const openEdit = () =>
       act(() =>
@@ -234,6 +330,7 @@ describe('AmountSheet', () => {
           today: '2026-10-30',
           expression: '1240',
           note: 'Пятёрочка',
+          tagIds: [],
         }),
       );
 
@@ -280,6 +377,7 @@ describe('AmountSheet', () => {
         amount: 124500,
         dayOffset: 0,
         note: 'Пятёрочка',
+        tagIds: [],
         editId: 'tx1',
         editDate: '2026-10-28',
       });

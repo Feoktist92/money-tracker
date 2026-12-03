@@ -7,6 +7,7 @@ export interface FilterDraft {
   allTime: boolean;
   accountIds: string[];
   categoryIds: string[];
+  tagIds: string[];
   amountMin: string;
   amountMax: string;
 }
@@ -31,6 +32,7 @@ export function draftFromFilter(filter: HistoryFilter): FilterDraft {
     allTime: filter.allTime,
     accountIds: [...filter.accountIds],
     categoryIds: [...filter.categoryIds],
+    tagIds: [...filter.tagIds],
     amountMin: amountField(filter.amountMin),
     amountMax: amountField(filter.amountMax),
   };
@@ -64,6 +66,7 @@ export function validateFilterDraft(draft: FilterDraft): FilterValidation {
       allTime: draft.allTime,
       accountIds: draft.accountIds,
       categoryIds: draft.categoryIds,
+      tagIds: draft.tagIds,
       amountMin: min.value,
       amountMax: max.value,
     },

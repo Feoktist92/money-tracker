@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 
-import { type HistoryRow, softDeleteTransaction, updateTransaction } from '@/entities/transaction';
+import {
+  createTag,
+  type HistoryRow,
+  setTransactionTags,
+  softDeleteTransaction,
+  updateTransaction,
+} from '@/entities/transaction';
 import { buildPatch, type EntryDraft, useEntryStore, useUndoStore } from '@/features/amount-entry';
 import { db } from '@/shared/db/client';
 import type { DateKey } from '@/shared/lib/period';
@@ -32,6 +38,7 @@ export function useHistoryActions(today: DateKey | undefined) {
     busy.current = true;
     try {
       const updated = await updateTransaction(db, draft.editId, buildPatch(draft));
+      if (updated) await setTransactionTags(db, draft.editId, draft.tagIds);
       if (!updated) Alert.alert('Операция уже удалена', 'Изменения не сохранены.');
       // За время записи шторку могли закрыть или открыть для другой операции — чужую не закрываем
       const { edit, close } = useEntryStore.getState();
@@ -58,5 +65,7 @@ export function useHistoryActions(today: DateKey | undefined) {
     }
   }, []);
 
-  return { open, save, remove };
+  const addTag = useCallback((name: string) => createTag(db, name), []);
+
+  return { open, save, remove, addTag };
 }

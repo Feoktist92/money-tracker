@@ -19,6 +19,7 @@ describe('AppIcon', () => {
       'search',
       'x',
       'sliders-horizontal',
+      'tag',
     ])
       expect(name in ICONS).toBe(true);
   });
