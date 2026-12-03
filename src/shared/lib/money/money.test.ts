@@ -3,6 +3,7 @@ import {
   divideKopecks,
   formatMoney,
   formatPercent,
+  formatPlainRubles,
   parseMoney,
   roundToKopecks,
   rublesToKopecks,
@@ -54,6 +55,23 @@ describe('parseMoney', () => {
 
   it.each(['', '   ', 'abc', '1,234', '1,2,3', ',5', '1-2'])('parseMoney(%p) → null', (text) => {
     expect(parseMoney(text)).toBeNull();
+  });
+});
+
+describe('formatPlainRubles', () => {
+  it('рубли без пробелов, копейки только если есть, знак отбрасывается', () => {
+    expect(formatPlainRubles(0)).toBe('0');
+    expect(formatPlainRubles(124000)).toBe('1240');
+    expect(formatPlainRubles(124050)).toBe('1240,50');
+    expect(formatPlainRubles(5)).toBe('0,05');
+    expect(formatPlainRubles(-124050)).toBe('1240,50');
+    expect(formatPlainRubles(99_999_999_999)).toBe('999999999,99');
+  });
+
+  it('результат читается parseMoney обратно', () => {
+    for (const kopecks of [0, 5, 100, 124050, 99_999_999_999]) {
+      expect(parseMoney(formatPlainRubles(kopecks))).toBe(kopecks);
+    }
   });
 });
 

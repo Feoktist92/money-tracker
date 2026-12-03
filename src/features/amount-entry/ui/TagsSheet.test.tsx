@@ -42,16 +42,41 @@ describe('TagsSheet', () => {
     expect(texts(tree)).toContain('Тегов пока нет. Добавьте первый ниже.');
   });
 
-  it('новый тег: создаётся по нормализованному названию, выбирается, появляется чипом, поле очищается', async () => {
+  it('новый тег: создаётся по нормализованному названию, выбирается, поле очищается', async () => {
     const { tree, type, add, onCreate, onChange } = mount({ tags: [], selected: [] });
     type('  #отпуск ');
     await add();
     expect(onCreate).toHaveBeenCalledWith('отпуск');
     expect(onChange).toHaveBeenCalledWith(['new']);
-    expect(pressable(tree, 'отпуск')).toBeDefined();
     expect(
       tree.root.findAllByType(TextInput).find((n) => n.props.accessibilityLabel === 'Новый тег')!.props.value,
     ).toBe('');
+  });
+
+  it('Enter на клавиатуре добавляет тег так же, как кнопка', async () => {
+    const { tree, type, onCreate } = mount({ tags: [], selected: [] });
+    type('отпуск');
+    await act(async () =>
+      tree.root
+        .findAllByType(TextInput)
+        .find((n) => n.props.accessibilityLabel === 'Новый тег')!
+        .props.onSubmitEditing(),
+    );
+    expect(onCreate).toHaveBeenCalledWith('отпуск');
+  });
+
+  it('повторное нажатие, пока тег создаётся, создаёт его один раз', async () => {
+    let finish!: (tag: Party) => void;
+    const onCreate = jest.fn(() => new Promise<Party>((resolve) => (finish = resolve)));
+    const { type, tree } = mount({ onCreate });
+    type('отпуск');
+    const press = () => pressable(tree, 'Добавить тег').props.onPress();
+    await act(async () => {
+      void press();
+      void press();
+    });
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ id: 'new', name: 'отпуск' }));
   });
 
   it('пустое название: ошибка под полем, тег не создаётся', async () => {

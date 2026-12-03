@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { checkTagName } from '@/entities/transaction';
@@ -13,7 +13,8 @@ import { PickerSheet } from './PickerSheet';
 
 /**
  * Выбор тегов операции: чипы существующих (несколько) и поле «Новый тег». Новый тег создаётся и сразу выбирается; если
- * такой уже есть (без учёта регистра), выбирается он. Выбор применяется сразу, «Готово» закрывает окно.
+ * такой уже есть (без учёта регистра), выбирается он. Выбор применяется сразу, «Готово» закрывает окно. `tags` —
+ * полный список, включая только что созданные: вызывающий добавляет их сам (иначе новый тег не появился бы чипом).
  */
 export function TagsSheet({
   tags,
@@ -31,12 +32,11 @@ export function TagsSheet({
 }) {
   const t = useTokens();
   const { height } = useWindowDimensions();
-  // Созданные здесь теги видны сразу, не дожидаясь, пока страница перечитает список
-  const [created, setCreated] = useState<Party[]>([]);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const all = [...tags, ...created.filter((tag) => !tags.some((known) => known.id === tag.id))];
+  // Ref, а не состояние: второе нажатие в том же кадре видит занятость сразу, до перерисовки
+  const busy = useRef(false);
+  const [adding, setAdding] = useState(false);
 
   const add = async () => {
     const check = checkTagName(name);
@@ -44,28 +44,29 @@ export function TagsSheet({
       setError(check.error);
       return;
     }
-    if (busy) return;
-    setBusy(true);
+    if (busy.current) return;
+    busy.current = true;
+    setAdding(true);
     try {
       const tag = await onCreate(check.name);
-      setCreated((current) => (current.some((known) => known.id === tag.id) ? current : [...current, tag]));
       if (!selected.includes(tag.id)) onChange([...selected, tag.id]);
       setName('');
       setError(null);
     } catch {
       setError('Не удалось добавить тег. Попробуйте ещё раз.');
     } finally {
-      setBusy(false);
+      busy.current = false;
+      setAdding(false);
     }
   };
 
   return (
     <PickerSheet title="Теги" onClose={onClose}>
-      {all.length > 0 ? (
+      {tags.length > 0 ? (
         <ScrollView style={{ maxHeight: height * 0.35 }} contentContainerStyle={styles.chips}>
           <MultiChips
-            label="Выбрать"
-            options={all.map(({ id, name: label }) => ({ value: id, label }))}
+            label="Все теги"
+            options={tags.map(({ id, name: label }) => ({ value: id, label }))}
             values={selected}
             onChange={onChange}
             onSurface
@@ -83,14 +84,16 @@ export function TagsSheet({
           if (error) setError(null);
         }}
         maxLength={40}
+        returnKeyType="done"
+        onSubmitEditing={() => void add()}
         error={error}
         onSurface
         accessory={
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Добавить тег"
-            accessibilityState={{ disabled: busy }}
-            disabled={busy}
+            accessibilityState={{ disabled: adding }}
+            disabled={adding}
             onPress={() => void add()}
             style={[styles.add, { backgroundColor: t.tonal }]}
           >

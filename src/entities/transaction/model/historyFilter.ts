@@ -1,4 +1,4 @@
-import type { Kopecks } from '@/shared/lib/money';
+import { formatPlainRubles, type Kopecks } from '@/shared/lib/money';
 import type { DateKey } from '@/shared/lib/period';
 
 import type { HistoryRow } from './history';
@@ -46,27 +46,37 @@ export function activeFilterCount(filter: HistoryFilter): number {
 /** Регистр и «е/ё» при поиске не важны. */
 const normalize = (text: string) => text.toLowerCase().replaceAll('ё', 'е');
 
-/** Сумма так, как её набирают в поиске: «1240» или «1240,50» (копейки только если они есть). */
-function amountText(amount: Kopecks): string {
-  const kopecks = amount % 100;
-  return `${Math.floor(amount / 100)}${kopecks === 0 ? '' : `,${String(kopecks).padStart(2, '0')}`}`;
-}
-
-/** Слова запроса: без регистра, точка как запятая; пустой запрос — пустой список. */
+/**
+ * Слова запроса: без регистра. Ведущие «#», «+», «−», «-» и конечный «₽» отбрасываются: в списке теги показаны как
+ * «#еда», сумма как «−1 240 ₽», и найти нужно то, что видно. Пустой запрос — пустой список.
+ */
 function queryWords(query: string): string[] {
-  return normalize(query.replaceAll('.', ','))
+  return normalize(query)
     .split(/\s+/)
+    .map((word) => word.replace(/^[#+\u2212-]+/, '').replace(/₽$/, ''))
     .filter((word) => word.length > 0);
 }
 
+/** Текст строки для поиска: комментарий, категория, счета, теги. Считается один раз на строку (строки не меняются до перезагрузки). */
+const haystacks = new WeakMap<HistoryRow, string>();
+function haystack(row: HistoryRow): string {
+  let text = haystacks.get(row);
+  if (text === undefined) {
+    text = normalize(
+      [row.note, row.category?.name, row.fromAccount?.name, row.toAccount?.name, ...row.tags.map((tag) => tag.name)]
+        .filter(Boolean)
+        .join('\n'),
+    );
+    haystacks.set(row, text);
+  }
+  return text;
+}
+
 function matchesWords(row: HistoryRow, words: readonly string[]): boolean {
-  const text = normalize(
-    [row.note, row.category?.name, row.fromAccount?.name, row.toAccount?.name, ...row.tags.map((tag) => tag.name)]
-      .filter(Boolean)
-      .join('\n'),
-  );
-  const amount = amountText(row.amount);
-  return words.every((word) => text.includes(word) || amount.includes(word));
+  const text = haystack(row);
+  const amount = formatPlainRubles(row.amount);
+  // Точка в запросе — запятая суммы («350.50» = «350,50»), но в комментарии («ул.») точка остаётся точкой
+  return words.every((word) => text.includes(word) || amount.includes(word.replaceAll('.', ',')));
 }
 
 function matchesFilter(row: HistoryRow, filter: HistoryFilter): boolean {

@@ -29,7 +29,7 @@ export function SearchBar({
         <TextInput
           accessibilityLabel="Поиск"
           placeholder="Поиск операций"
-          accessibilityHint="Ищет по комментарию, категории, счёту и сумме"
+          accessibilityHint="Ищет по комментарию, категории, счёту, тегам и сумме"
           placeholderTextColor={t.inkSecondary}
           value={query}
           onChangeText={onQueryChange}
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
     top: -2,
     right: -2,
     minWidth: 20,
-    height: 20,
+    minHeight: 20,
     borderRadius: 10,
     paddingHorizontal: 5,
     alignItems: 'center',

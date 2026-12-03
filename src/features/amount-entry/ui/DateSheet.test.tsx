@@ -24,7 +24,17 @@ describe('DateSheet', () => {
   it('дни позже сегодня недоступны, сегодня доступен', () => {
     const { tree } = mount();
     expect(pressable(tree, '31 октября 2026').props.accessibilityState).toMatchObject({ disabled: true });
-    expect(pressable(tree, '30 октября 2026').props.accessibilityState).toMatchObject({ disabled: false });
+    expect(pressable(tree, '30 октября 2026, сегодня').props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it('заголовок месяца — live region (TalkBack объявляет новый месяц после стрелки), сегодняшний день подписан «сегодня»', () => {
+    const { tree } = mount();
+    const title = tree.root.findAll(
+      (n) => n.props.accessibilityRole === 'header' && n.props.accessibilityLiveRegion,
+    )[0];
+    expect(title?.props.accessibilityLiveRegion).toBe('polite');
+    expect(() => pressable(tree, '30 октября 2026')).toThrow();
+    expect(pressable(tree, '29 октября 2026')).toBeDefined();
   });
 
   it('нажатие на день отдаёт дату и закрывает окно', () => {

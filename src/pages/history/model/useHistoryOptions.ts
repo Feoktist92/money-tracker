@@ -22,12 +22,6 @@ export interface HistoryOptions {
   tags: { id: string; name: string }[];
 }
 
-const EMPTY: HistoryOptions = {
-  filter: { accounts: [], expenseCategories: [], incomeCategories: [], tags: [] },
-  choices: { accounts: [], expenseCategories: [], incomeCategories: [] },
-  tags: [],
-};
-
 const parties = (list: { id: string; name: string }[]) => list.map(({ id, name }) => ({ id, name }));
 
 /** Архивные идут после активных и помечены: в истории они остаются, а в других местах скрыты. */
@@ -37,12 +31,14 @@ const options = (active: { id: string; name: string }[], archived: { id: string;
 ];
 
 /**
- * Счета и категории для формы фильтров (включая архивные) и для шторки правки (только активные). Читаются только пока
- * одна из них открыта: остальное время изменения базы не должны запускать лишние запросы.
+ * Счета, категории и теги для формы фильтров (включая архивные) и для шторки правки (только активные). Читаются только
+ * пока одна из них открыта: остальное время изменения базы не должны запускать лишние запросы. Пока ничего не
+ * загружено (или загрузка не удалась) — null: шторка тогда не показывает выбор счёта, категории и тегов вместо того,
+ * чтобы показать пустые варианты и пометить текущие счёт и категорию «в архиве».
  */
-export function useHistoryOptions(enabled: boolean): HistoryOptions {
+export function useHistoryOptions(enabled: boolean): HistoryOptions | null {
   const version = useDataVersion();
-  const [result, setResult] = useState<HistoryOptions>(EMPTY);
+  const [result, setResult] = useState<HistoryOptions | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
@@ -73,7 +69,9 @@ export function useHistoryOptions(enabled: boolean): HistoryOptions {
         },
         tags: allTags,
       });
-    })().catch(() => undefined);
+    })().catch((error: unknown) => {
+      if (!cancelled) console.error(error);
+    });
     return () => {
       cancelled = true;
     };

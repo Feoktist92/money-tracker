@@ -6,6 +6,8 @@ import { newId } from '@/shared/lib/id';
 import { type Kopecks, MAX_TRANSACTION_AMOUNT } from '@/shared/lib/money';
 import { type DateKey, isDateKey } from '@/shared/lib/period';
 
+import { replaceTransactionTags } from './tags';
+
 export type NewTransaction =
   | { type: 'expense'; amount: Kopecks; fromAccountId: string; categoryId: string; date: DateKey; note?: string }
   | { type: 'income'; amount: Kopecks; toAccountId: string; categoryId: string; date: DateKey; note?: string }
@@ -79,11 +81,18 @@ export type TransactionPatch = {
 
 /**
  * Правит не удалённую операцию того же вида. Проверки как при записи: сумма, дата, перевод на тот же счёт — `RangeError`.
+ * Если передан `tagIds`, набор тегов операции заменяется им в той же транзакции базы: сбой тегов (например, неизвестный
+ * тег) откатывает и правку, частичной записи не бывает; неизменившийся набор не пересоздаётся.
  * `toAmount` сбрасывается всегда: после правки суммы перевода в одной валюте он должен совпадать с ней.
  * TODO(фаза 9): для переводов между валютами `toAmount` нужно редактировать отдельным полем, а не сбрасывать.
  * Возвращает false, если подходящей операции нет (нет, удалена или другого вида).
  */
-export async function updateTransaction(db: Db, id: string, patch: TransactionPatch): Promise<boolean> {
+export async function updateTransaction(
+  db: Db,
+  id: string,
+  patch: TransactionPatch,
+  tagIds?: readonly string[],
+): Promise<boolean> {
   assertPositiveKopecks(patch.amount, 'amount');
   if (patch.date !== undefined && !isDateKey(patch.date))
     throw new RangeError(`Некорректная дата операции: ${patch.date}`);
@@ -96,18 +105,23 @@ export async function updateTransaction(db: Db, id: string, patch: TransactionPa
       : patch.type === 'income'
         ? { toAccountId: patch.toAccountId, categoryId: patch.categoryId }
         : { fromAccountId: patch.fromAccountId, toAccountId: patch.toAccountId };
-  const updated = await db
-    .update(transactions)
-    .set({
-      amount: patch.amount,
-      ...(patch.note !== undefined ? { note: patch.note.trim() || null } : {}),
-      ...(patch.date !== undefined ? { date: patch.date } : {}),
-      ...parties,
-      toAmount: null,
-    })
-    .where(and(eq(transactions.id, id), eq(transactions.type, patch.type), isNull(transactions.deletedAt)))
-    .returning({ id: transactions.id });
-  return updated.length > 0;
+  return db.transaction((tx) => {
+    const updated = tx
+      .update(transactions)
+      .set({
+        amount: patch.amount,
+        ...(patch.note !== undefined ? { note: patch.note.trim() || null } : {}),
+        ...(patch.date !== undefined ? { date: patch.date } : {}),
+        ...parties,
+        toAmount: null,
+      })
+      .where(and(eq(transactions.id, id), eq(transactions.type, patch.type), isNull(transactions.deletedAt)))
+      .returning({ id: transactions.id })
+      .all();
+    if (updated.length === 0) return false;
+    if (tagIds !== undefined) replaceTransactionTags(tx, id, tagIds);
+    return true;
+  });
 }
 
 /** Отмена удаления: возвращает мягко удалённую операцию. Возвращает false, если такой удалённой операции нет. */

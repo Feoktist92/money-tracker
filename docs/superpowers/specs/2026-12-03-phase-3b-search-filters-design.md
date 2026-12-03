@@ -39,7 +39,7 @@
 - `shared/ui`: `MultiChips` (несколько вариантов чипами 48 dp, `accessibilityState.selected`); значки `search`, `x`, `sliders-horizontal` в `AppIcon`.
 - `features/history-filter` (новый срез): `FilterSheet` (шторка-форма, черновик внутри, наружу только `onApply(filter)`), `model/filterForm.ts` (черновик ↔ фильтр, проверка суммы «от/до»: число ≥ 0, не больше предела, «от» ≤ «до»). О базе не знает: варианты счетов и категорий приходят пропсами.
 - `widgets/history-list`: `SearchBar` (поле поиска, крестик, кнопка «Фильтры» с бейджем); `PeriodBar` получает `navigable` (при «За всё время» стрелки неактивны).
-- `pages/history`: `useHistoryFilters` (запрос и фильтр — состояние страницы), `useHistoryOptions` (счета и категории, включая архивные, для формы), `useHistoryScreen(allTime)` грузит диапазон; сводка считается по найденному.
+- `pages/history`: `useHistorySearch` (запрос и фильтр — состояние страницы), `useHistoryOptions` (счета и категории, включая архивные, для формы), `useHistoryScreen(allTime)` грузит диапазон; сводка считается по найденному.
 - Маршруты не добавляются: шторка — `Modal` на странице.
 
 ### Клавиатура и жесты

@@ -177,6 +177,13 @@ describe('календарь месяца', () => {
     }
   });
 
+  it('месяц, начинающийся с воскресенья и из 31 дня, занимает шесть недель (март 2026)', () => {
+    const grid = monthGrid('2026-03');
+    expect(grid).toHaveLength(6);
+    expect(grid[0]).toEqual([null, null, null, null, null, null, '2026-03-01']);
+    expect(grid[5]).toEqual(['2026-03-30', '2026-03-31', null, null, null, null, null]);
+  });
+
   it('февраль: 28 дней в обычный год и 29 в високосный', () => {
     const count = (month: string) => monthGrid(month).flat().filter(Boolean).length;
     expect(count('2026-02')).toBe(28);

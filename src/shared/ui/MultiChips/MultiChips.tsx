@@ -4,7 +4,7 @@ import { useTokens } from '@/shared/theme/useTokens';
 
 import { AppText } from '../AppText';
 
-/** Выбор нескольких вариантов чипами 48 dp (счета и категории в фильтре); нажатие переключает вариант. */
+/** Выбор нескольких вариантов чипами 48 dp (счета, категории и теги); нажатие переключает вариант. */
 export function MultiChips({
   label,
   options,

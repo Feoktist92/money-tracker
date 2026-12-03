@@ -72,6 +72,26 @@ describe('filterRows: поиск', () => {
   it('по названию тега, с «#» или без', () => {
     expect(ids(filterRows(rows, EMPTY_FILTER, 'дом'))).toEqual(['food']);
     expect(ids(filterRows(rows, EMPTY_FILTER, 'еда'))).toEqual(['food', 'cafe']);
+    expect(ids(filterRows(rows, EMPTY_FILTER, '#еда'))).toEqual(['food', 'cafe']);
+    expect(ids(filterRows(rows, EMPTY_FILTER, '##дом'))).toEqual(['food']);
+  });
+
+  it('ищется то, что видно в строке списка: сумма со знаком «−»/«+» и «₽»', () => {
+    expect(ids(filterRows(rows, EMPTY_FILTER, '\u22121240'))).toEqual(['food']);
+    expect(ids(filterRows(rows, EMPTY_FILTER, '-1240'))).toEqual(['food']);
+    expect(ids(filterRows(rows, EMPTY_FILTER, '+50000'))).toEqual(['salary']);
+    expect(ids(filterRows(rows, EMPTY_FILTER, '1240\u00A0₽'))).toEqual(['food']);
+    expect(ids(filterRows(rows, EMPTY_FILTER, '1240₽'))).toEqual(['food']);
+  });
+
+  it('точка в комментарии остаётся точкой, а в сумме читается как запятая', () => {
+    const withDot = [row({ id: 'street', amount: 100, note: 'ул. Ленина' }), ...rows];
+    expect(ids(filterRows(withDot, EMPTY_FILTER, 'ул.'))).toEqual(['street']);
+    expect(ids(filterRows(withDot, EMPTY_FILTER, '350.50'))).toEqual(['cafe']);
+  });
+
+  it('запрос из одних знаков («#», «−») ничего не отбирает: слов не осталось', () => {
+    expect(filterRows(rows, EMPTY_FILTER, '# \u2212')).toBe(rows);
   });
 
   it('ничего не нашлось — пустой список', () => {
