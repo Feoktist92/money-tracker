@@ -35,6 +35,20 @@ const MONTHS_GENITIVE = [
   'ноября',
   'декабря',
 ];
+const MONTHS_PREPOSITIONAL = [
+  'январе',
+  'феврале',
+  'марте',
+  'апреле',
+  'мае',
+  'июне',
+  'июле',
+  'августе',
+  'сентябре',
+  'октябре',
+  'ноябре',
+  'декабре',
+];
 const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -140,6 +154,19 @@ export function monthNameNominative(p: PeriodKey): string {
   return MONTHS_NOMINATIVE[parsePeriod(p).m - 1]!;
 }
 
+/** Короткое название месяца периода с заглавной: «Дек». У периода со стартом не с 1-го — месяц, в котором он начался. */
+export function monthShortName(p: PeriodKey): string {
+  const short = MONTHS_SHORT[parsePeriod(p).m - 1]!;
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}
+
+/** На сколько периодов `to` позже `from` (раньше — отрицательное число). */
+export function periodsDiff(from: PeriodKey, to: PeriodKey): number {
+  const a = parsePeriod(from);
+  const b = parsePeriod(to);
+  return (b.y - a.y) * 12 + (b.m - a.m);
+}
+
 export function monthNameGenitive(p: PeriodKey): string {
   return MONTHS_GENITIVE[parsePeriod(p).m - 1]!;
 }
@@ -218,4 +245,64 @@ export function monthGrid(p: PeriodKey): (DateKey | null)[][] {
   ];
   while (cells.length % 7 !== 0) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
+}
+
+/** Целых дней от a до b (b позже a — положительное). */
+function daysBetween(a: DateKey, b: DateKey): number {
+  return Math.round((toUtcMs(b) - toUtcMs(a)) / DAY_MS);
+}
+
+/** «1–3 ноября» (один день — «1 ноября»); отрезок через границу месяцев — «30 окт – 3 ноя». Конец включительно. */
+function spanLabel(start: DateKey, endInclusive: DateKey): string {
+  const a = parseDate(start);
+  const b = parseDate(endInclusive);
+  if (start === endInclusive) return `${a.d} ${MONTHS_GENITIVE[a.m - 1]}`;
+  if (a.y === b.y && a.m === b.m) return `${a.d}–${b.d} ${MONTHS_GENITIVE[a.m - 1]}`;
+  return `${a.d} ${MONTHS_SHORT[a.m - 1]} – ${b.d} ${MONTHS_SHORT[b.m - 1]}`;
+}
+
+export interface ComparableRanges {
+  /** Выбранный период; у идущего — от начала до сегодня включительно. */
+  current: { start: DateKey; endExclusive: DateKey };
+  /** Предыдущий период; у идущего — тот же по длине отрезок с его начала (не длиннее самого периода). */
+  previous: { start: DateKey; endExclusive: DateKey };
+  /** Сравнивается отрезок, а не период целиком (идущий период). */
+  partial: boolean;
+  /** Что стоит после «чем»: «в ноябре», «в декабре 2025», «10 окт – 9 ноя» или «1–3 ноября». */
+  previousLabel: string;
+}
+
+/**
+ * Что с чем сравнивать в отчёте. Завершённый период — с предыдущим целиком. Идущий — только отрезок с начала до
+ * сегодня с таким же отрезком прошлого периода: иначе начало месяца всегда выглядело бы «намного меньше» прошлого.
+ * Если отрезок покрыл весь прошлый период (31 марта против 28 февраля), подпись называет его целиком. Будущий период
+ * сравнивать нельзя (RangeError).
+ */
+export function comparableRanges(period: PeriodKey, today: DateKey, startDay: number): ComparableRanges {
+  const now = periodOf(today, startDay);
+  if (comparePeriods(period, now) > 0) throw new RangeError(`Период ${period} ещё не начался`);
+  const full = periodRange(period, startDay);
+  const previousPeriod = shiftPeriod(period, -1);
+  const previousFull = periodRange(previousPeriod, startDay);
+
+  const wholePrevious = (): string => {
+    if (startDay !== 1) return periodTitle(previousPeriod, startDay, today);
+    const { y } = parsePeriod(previousPeriod);
+    const month = MONTHS_PREPOSITIONAL[parsePeriod(previousPeriod).m - 1]!;
+    return y === parseDate(today).y ? `в ${month}` : `в ${month} ${y}`;
+  };
+
+  if (period !== now) {
+    return { current: full, previous: previousFull, partial: false, previousLabel: wholePrevious() };
+  }
+  const elapsed = daysBetween(full.start, today) + 1;
+  const previousEnd = addDays(previousFull.start, elapsed);
+  const clipped = previousEnd >= previousFull.endExclusive;
+  const previous = { start: previousFull.start, endExclusive: clipped ? previousFull.endExclusive : previousEnd };
+  return {
+    current: { start: full.start, endExclusive: addDays(today, 1) },
+    previous,
+    partial: true,
+    previousLabel: clipped ? wholePrevious() : spanLabel(previous.start, addDays(previous.endExclusive, -1)),
+  };
 }
