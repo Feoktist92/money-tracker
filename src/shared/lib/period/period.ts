@@ -177,3 +177,40 @@ export function shortDate(date: DateKey, today: DateKey): string {
   const base = `${d} ${MONTHS_SHORT[m - 1]}`;
   return y === parseDate(today).y ? base : `${base} ${y}`;
 }
+
+/** Заголовки столбцов календаря: неделя с понедельника. */
+export const WEEKDAY_HEADERS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'] as const;
+
+/** «Декабрь 2026» — заголовок календаря (год всегда: выбирать можно и прошлые годы). */
+export function monthTitle(p: PeriodKey): string {
+  return `${monthNameNominative(p)} ${parsePeriod(p).y}`;
+}
+
+/** Календарный месяц, к которому относится день: «2026-10-30» → «2026-10». */
+export function monthOf(date: DateKey): PeriodKey {
+  const { y, m } = parseDate(date);
+  return `${y}-${pad2(m)}`;
+}
+
+/** «30 октября 2026» — полная дата для озвучивания дней календаря. */
+export function longDate(date: DateKey): string {
+  const { y, m, d } = parseDate(date);
+  return `${d} ${MONTHS_GENITIVE[m - 1]} ${y}`;
+}
+
+/**
+ * Месяц сеткой для выбора дня: недели с понедельника по воскресенье, пустые клетки до первого и после последнего дня
+ * месяца — null. Каждая неделя ровно из семи клеток.
+ */
+export function monthGrid(p: PeriodKey): (DateKey | null)[][] {
+  const { y, m } = parsePeriod(p);
+  const first = `${y}-${pad2(m)}-01`;
+  const leading = (weekday(first) + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells: (DateKey | null)[] = [
+    ...Array<null>(leading).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, i) => `${y}-${pad2(m)}-${pad2(i + 1)}`),
+  ];
+  while (cells.length % 7 !== 0) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
+}

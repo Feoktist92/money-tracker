@@ -1,4 +1,4 @@
-import type { NewTransaction } from '@/entities/transaction';
+import type { NewTransaction, TransactionPatch } from '@/entities/transaction';
 import { formatMoney, type Kopecks } from '@/shared/lib/money';
 import { addDays, type DateKey } from '@/shared/lib/period';
 
@@ -17,12 +17,21 @@ export type EntrySession =
 /** День операции: сегодня или вчера (быстрый выбор в шторке). */
 export type DayOffset = 0 | -1;
 
-/** Правка существующей операции: шторка меняет только сумму и комментарий, день остаётся прежним. */
+/** Правка существующей операции: вместо выбора «Сегодня / Вчера» — дата операции, которую можно сменить календарём. */
 export interface EntryEdit {
   /** id операции. */
   id: string;
-  /** Дата операции для показа («30 окт»): вместо выбора «Сегодня / Вчера». */
-  dateLabel: string;
+  /** Дата операции: прежняя или выбранная в календаре. */
+  date: DateKey;
+  /** Сегодня по часам устройства на момент открытия: для подписи даты и границы календаря. */
+  today: DateKey;
+}
+
+/** Из чего выбирать при правке: активные счета и категории (текущие, даже архивные, шторка добавляет сама). */
+export interface EntryChoices {
+  accounts: Party[];
+  expenseCategories: Party[];
+  incomeCategories: Party[];
 }
 
 /** Введённое в шторке, готовое к записи. */
@@ -33,6 +42,8 @@ export interface EntryDraft {
   note: string;
   /** Есть при правке: страница обновляет операцию, а не создаёт новую. */
   editId?: string;
+  /** Есть при правке: дата операции (прежняя или выбранная); `dayOffset` при правке не используется. */
+  editDate?: DateKey;
 }
 
 /** Цифры для строки «Останется»: берутся со страницы из обзора бюджета и балансов счетов. */
@@ -109,5 +120,19 @@ export function buildTransaction(draft: EntryDraft, today: DateKey): NewTransact
       return { type: 'income', amount, date, note, toAccountId: session.account.id, categoryId: session.category.id };
     case 'transfer':
       return { type: 'transfer', amount, date, note, fromAccountId: session.from.id, toAccountId: session.to.id };
+  }
+}
+
+/** Патч для обновления существующей операции из черновика правки: сумма, комментарий, дата, счета и категория. */
+export function buildPatch(draft: EntryDraft): TransactionPatch {
+  const { session, amount, note, editDate } = draft;
+  const base = { amount, note, ...(editDate ? { date: editDate } : {}) };
+  switch (session.type) {
+    case 'expense':
+      return { type: 'expense', ...base, fromAccountId: session.account.id, categoryId: session.category.id };
+    case 'income':
+      return { type: 'income', ...base, toAccountId: session.account.id, categoryId: session.category.id };
+    case 'transfer':
+      return { type: 'transfer', ...base, fromAccountId: session.from.id, toAccountId: session.to.id };
   }
 }

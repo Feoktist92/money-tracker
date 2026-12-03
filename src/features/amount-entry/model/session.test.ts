@@ -1,4 +1,12 @@
-import { actionLabel, afterLine, buildTransaction, contextLabel, type EntryDraft, type EntrySession } from './session';
+import {
+  actionLabel,
+  afterLine,
+  buildPatch,
+  buildTransaction,
+  contextLabel,
+  type EntryDraft,
+  type EntrySession,
+} from './session';
 
 const NB = '\u00A0';
 const MINUS = '−';
@@ -121,5 +129,42 @@ describe('actionLabel при правке', () => {
   it('без правки всё как раньше', () => {
     expect(actionLabel(transfer, null)).toBe('Перевести');
     expect(actionLabel(expense, null)).toBe('Записать');
+  });
+});
+
+describe('buildPatch', () => {
+  const draft = (session: EntrySession, patch: Partial<EntryDraft> = {}): EntryDraft => ({
+    session,
+    amount: 124000,
+    dayOffset: 0,
+    note: 'Магнит',
+    editId: 'tx1',
+    editDate: '2026-10-05',
+    ...patch,
+  });
+
+  it('расход: счёт-источник, категория, сумма, комментарий и дата', () => {
+    expect(buildPatch(draft(expense))).toEqual({
+      type: 'expense',
+      amount: 124000,
+      note: 'Магнит',
+      date: '2026-10-05',
+      fromAccountId: 'main',
+      categoryId: 'food',
+    });
+  });
+
+  it('доход: счёт-получатель и категория дохода', () => {
+    expect(buildPatch(draft(income))).toMatchObject({ type: 'income', toAccountId: 'main', categoryId: 'salary' });
+  });
+
+  it('перевод: оба счёта, без категории', () => {
+    const patch = buildPatch(draft(transfer));
+    expect(patch).toMatchObject({ type: 'transfer', fromAccountId: 'main', toAccountId: 'savings' });
+    expect(patch).not.toHaveProperty('categoryId');
+  });
+
+  it('без editDate даты в патче нет: дата операции не меняется', () => {
+    expect(buildPatch(draft(expense, { editDate: undefined }))).not.toHaveProperty('date');
   });
 });

@@ -1,12 +1,12 @@
 export {
-  type AmountEdit,
   addTransaction,
   type NewTransaction,
   restoreTransaction,
   softDeleteTransaction,
   undoTransaction,
+  type TransactionPatch,
   type UndoKind,
-  updateTransactionAmount,
+  updateTransaction,
 } from './model/transactions';
 export {
   type DaySection,

@@ -60,28 +60,52 @@ export async function softDeleteTransaction(db: Db, id: string): Promise<void> {
   await db.update(transactions).set({ deletedAt: Date.now() }).where(eq(transactions.id, id));
 }
 
-/** Правка суммы и комментария операции. Дату, счета и категорию меняет фаза 3b. */
-export interface AmountEdit {
+/**
+ * Что можно изменить в существующей операции: сумма, комментарий, дата, счета и категория. Вид операции не меняется
+ * (`type` в патче — это вид, который правится: он же защищает от записи полей чужого вида). Счета и категория
+ * задаются целиком по виду: расход — откуда и категория, доход — куда и категория, перевод — оба счёта.
+ */
+export type TransactionPatch = {
   amount: Kopecks;
+  /** Не передан — комментарий остаётся прежним; пустой или из пробелов — становится null. */
   note?: string;
-}
+  /** Не передана — дата остаётся прежней. */
+  date?: DateKey;
+} & (
+  | { type: 'expense'; fromAccountId: string; categoryId: string }
+  | { type: 'income'; toAccountId: string; categoryId: string }
+  | { type: 'transfer'; fromAccountId: string; toAccountId: string }
+);
 
 /**
- * Меняет сумму и (если он передан) комментарий не удалённой операции; пустой или из пробелов комментарий становится null.
+ * Правит не удалённую операцию того же вида. Проверки как при записи: сумма, дата, перевод на тот же счёт — `RangeError`.
  * `toAmount` сбрасывается всегда: после правки суммы перевода в одной валюте он должен совпадать с ней.
  * TODO(фаза 9): для переводов между валютами `toAmount` нужно редактировать отдельным полем, а не сбрасывать.
- * Возвращает false, если операции нет.
+ * Возвращает false, если подходящей операции нет (нет, удалена или другого вида).
  */
-export async function updateTransactionAmount(db: Db, id: string, edit: AmountEdit): Promise<boolean> {
-  assertPositiveKopecks(edit.amount, 'amount');
+export async function updateTransaction(db: Db, id: string, patch: TransactionPatch): Promise<boolean> {
+  assertPositiveKopecks(patch.amount, 'amount');
+  if (patch.date !== undefined && !isDateKey(patch.date))
+    throw new RangeError(`Некорректная дата операции: ${patch.date}`);
+  if (patch.type === 'transfer' && patch.fromAccountId === patch.toAccountId)
+    throw new RangeError('Перевод на тот же счёт');
+
+  const parties =
+    patch.type === 'expense'
+      ? { fromAccountId: patch.fromAccountId, categoryId: patch.categoryId }
+      : patch.type === 'income'
+        ? { toAccountId: patch.toAccountId, categoryId: patch.categoryId }
+        : { fromAccountId: patch.fromAccountId, toAccountId: patch.toAccountId };
   const updated = await db
     .update(transactions)
     .set({
-      amount: edit.amount,
-      ...(edit.note !== undefined ? { note: edit.note.trim() || null } : {}),
+      amount: patch.amount,
+      ...(patch.note !== undefined ? { note: patch.note.trim() || null } : {}),
+      ...(patch.date !== undefined ? { date: patch.date } : {}),
+      ...parties,
       toAmount: null,
     })
-    .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+    .where(and(eq(transactions.id, id), eq(transactions.type, patch.type), isNull(transactions.deletedAt)))
     .returning({ id: transactions.id });
   return updated.length > 0;
 }

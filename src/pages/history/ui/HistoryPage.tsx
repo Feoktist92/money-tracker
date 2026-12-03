@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { activeFilterCount, filterRows, summarizePeriod } from '@/entities/transaction';
-import { AmountSheet } from '@/features/amount-entry';
+import { AmountSheet, useEntryStore } from '@/features/amount-entry';
 import { FilterSheet } from '@/features/history-filter';
 import { AppText } from '@/shared/ui/AppText';
 import { Screen } from '@/shared/ui/Screen';
@@ -21,7 +21,8 @@ export function HistoryPage() {
   const search = useHistorySearch();
   const { allTime } = search.filter;
   const { data, error, canGoNext, goPrev, goNext } = useHistoryScreen(allTime);
-  const options = useHistoryOptions(search.sheetOpen);
+  const editing = useEntryStore((state) => state.edit !== null);
+  const options = useHistoryOptions(search.sheetOpen || editing);
   const actions = useHistoryActions(data?.today);
   const rows = useMemo(
     () => (data ? filterRows(data.rows, search.filter, search.query) : []),
@@ -75,11 +76,17 @@ export function HistoryPage() {
         emptyTitle={empty.title}
         emptyHint={empty.hint}
       />
-      <AmountSheet mode="edit" info={{}} recent={[]} onRecord={(draft) => void actions.save(draft)} />
+      <AmountSheet
+        mode="edit"
+        info={{}}
+        recent={[]}
+        choices={options.choices}
+        onRecord={(draft) => void actions.save(draft)}
+      />
       <FilterSheet
         visible={search.sheetOpen}
         value={search.filter}
-        {...options}
+        {...options.filter}
         onApply={search.applyFilter}
         onClose={search.closeSheet}
       />
