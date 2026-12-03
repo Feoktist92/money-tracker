@@ -49,10 +49,11 @@ describe('sessionFromRow', () => {
 });
 
 describe('editFromRow', () => {
-  it('id, дата для показа, сумма выражением и комментарий', () => {
+  it('id, дата операции, сегодня, сумма выражением и комментарий', () => {
     expect(editFromRow(row({}), '2026-10-30')).toEqual({
       id: 'tx1',
-      dateLabel: '28 окт',
+      date: '2026-10-28',
+      today: '2026-10-30',
       expression: '1240',
       note: 'Пятёрочка',
     });
@@ -65,7 +66,10 @@ describe('editFromRow', () => {
     });
   });
 
-  it('чужой год показывается с годом', () => {
-    expect(editFromRow(row({ date: '2025-12-31' }), '2026-10-30').dateLabel).toBe('31 дек 2025');
+  it('дата берётся у операции, а не равна сегодняшней', () => {
+    expect(editFromRow(row({ date: '2025-12-31' }), '2026-10-30')).toMatchObject({
+      date: '2025-12-31',
+      today: '2026-10-30',
+    });
   });
 });

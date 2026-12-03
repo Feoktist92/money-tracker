@@ -228,9 +228,13 @@ describe('AmountSheet', () => {
   describe('правка операции', () => {
     const openEdit = () =>
       act(() =>
-        useEntryStore
-          .getState()
-          .open(expense, { id: 'tx1', dateLabel: '28 окт', expression: '1240', note: 'Пятёрочка' }),
+        useEntryStore.getState().open(expense, {
+          id: 'tx1',
+          date: '2026-10-28',
+          today: '2026-10-30',
+          expression: '1240',
+          note: 'Пятёрочка',
+        }),
       );
 
     it('каждая шторка показывается только для своего вида сессии: правка не открывает шторку записи и наоборот', () => {
@@ -277,6 +281,77 @@ describe('AmountSheet', () => {
         dayOffset: 0,
         note: 'Пятёрочка',
         editId: 'tx1',
+        editDate: '2026-10-28',
+      });
+    });
+
+    describe('дата, счёт и категория', () => {
+      const cafe = { id: 'cafe', name: 'Кафе' };
+      const choices = {
+        accounts: [
+          { id: 'main', name: 'Основная' },
+          { id: 'savings', name: 'Накопления' },
+        ],
+        expenseCategories: [{ id: 'food', name: 'Продукты' }, cafe],
+        incomeCategories: [{ id: 'salary', name: 'Зарплата' }],
+      };
+      const sheet = (onRecord = jest.fn()) =>
+        render(<AmountSheet mode="edit" info={{}} recent={[]} choices={choices} onRecord={onRecord} />);
+
+      it('дата — кнопка с полной датой в подписи; нажатие открывает календарь выбранного месяца', () => {
+        openEdit();
+        const tree = sheet();
+        expect(pressable(tree, 'Дата операции 28 октября 2026, изменить')).toBeDefined();
+        expect(texts(tree)).not.toContain('Октябрь 2026');
+        tap(tree, 'Дата операции 28 октября 2026, изменить');
+        expect(texts(tree)).toContain('Октябрь 2026');
+      });
+
+      it('выбор дня в календаре меняет дату в шторке и в черновике, календарь закрывается', () => {
+        openEdit();
+        const onRecord = jest.fn();
+        const tree = sheet(onRecord);
+        tap(tree, 'Дата операции 28 октября 2026, изменить');
+        tap(tree, '5 октября 2026');
+        expect(texts(tree)).not.toContain('Октябрь 2026');
+        expect(texts(tree)).toContain('5 окт');
+        tap(tree, `Сохранить ${MINUS}1${NB}240${NB}₽`);
+        expect(onRecord).toHaveBeenCalledWith(expect.objectContaining({ editId: 'tx1', editDate: '2026-10-05' }));
+      });
+
+      it('строка контекста — кнопка, если переданы варианты; выбор категории и счёта меняет сессию и черновик', () => {
+        openEdit();
+        const onRecord = jest.fn();
+        const tree = sheet(onRecord);
+        tap(tree, 'Счёт и категория: Основная → Продукты, изменить');
+        tap(tree, 'Кафе');
+        tap(tree, 'Накопления');
+        tap(tree, 'Готово');
+        expect(texts(tree)).toContain('Накопления → Кафе');
+        tap(tree, `Сохранить ${MINUS}1${NB}240${NB}₽`);
+        expect(onRecord).toHaveBeenCalledWith(
+          expect.objectContaining({
+            session: {
+              type: 'expense',
+              account: { id: 'savings', name: 'Накопления' },
+              category: cafe,
+            },
+          }),
+        );
+      });
+
+      it('без вариантов выбора строка контекста обычный текст, а дата всё равно меняется', () => {
+        openEdit();
+        const tree = render(<AmountSheet mode="edit" info={{}} recent={[]} onRecord={jest.fn()} />);
+        expect(() => pressable(tree, 'Счёт и категория: Основная → Продукты, изменить')).toThrow();
+        expect(pressable(tree, 'Дата операции 28 октября 2026, изменить')).toBeDefined();
+      });
+
+      it('при записи новой операции ни дата, ни контекст не нажимаются', () => {
+        open(expense);
+        const tree = render(<AmountSheet info={{}} recent={[]} choices={choices} onRecord={jest.fn()} />);
+        expect(() => pressable(tree, 'Счёт и категория: Основная → Продукты, изменить')).toThrow();
+        expect(() => pressable(tree, 'Дата операции 28 октября 2026, изменить')).toThrow();
       });
     });
 

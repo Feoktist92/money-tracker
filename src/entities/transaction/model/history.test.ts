@@ -4,7 +4,7 @@ import { accounts, categories, transactions } from '@/shared/db/schema';
 import { createTestDb, insertTestTransaction, seededIds } from '@/shared/db/testing';
 
 import { groupByDay, type HistoryRow, listTransactions, summarizePeriod } from './history';
-import { restoreTransaction, softDeleteTransaction, undoTransaction, updateTransactionAmount } from './transactions';
+import { restoreTransaction, softDeleteTransaction, undoTransaction, updateTransaction } from './transactions';
 
 const RANGE = { start: '2026-10-01', endExclusive: '2026-11-01' };
 
@@ -112,53 +112,159 @@ describe('listTransactions', () => {
   });
 });
 
-describe('updateTransactionAmount', () => {
+describe('updateTransaction', () => {
+  /** Патч расхода «Основная → Продукты»: то, что шторка отдаёт, если счёт и категорию не меняли. */
+  const same = (ids: Awaited<ReturnType<typeof seededIds>>) =>
+    ({
+      type: 'expense',
+      fromAccountId: ids.account['Основная']!,
+      categoryId: ids.category['Продукты']!,
+    }) as const;
+
   it('меняет сумму и комментарий, комментарий обрезается, пустой становится null', async () => {
-    const { db, expense } = await setup();
+    const { db, ids, expense } = await setup();
     const id = expense('2026-10-05', 100, { note: 'старый' });
-    expect(await updateTransactionAmount(db, id, { amount: 250, note: '  новый ' })).toBe(true);
+    expect(await updateTransaction(db, id, { ...same(ids), amount: 250, note: '  новый ' })).toBe(true);
     let [row] = await listTransactions(db, RANGE);
     expect(row).toMatchObject({ amount: 250, note: 'новый', date: '2026-10-05' });
-    await updateTransactionAmount(db, id, { amount: 250, note: '   ' });
+    await updateTransaction(db, id, { ...same(ids), amount: 250, note: '   ' });
     [row] = await listTransactions(db, RANGE);
     expect(row!.note).toBeNull();
   });
 
-  it('комментарий не передан — остаётся прежним', async () => {
-    const { db, expense } = await setup();
+  it('комментарий и дата не переданы — остаются прежними', async () => {
+    const { db, ids, expense } = await setup();
     const id = expense('2026-10-05', 100, { note: 'старый' });
-    await updateTransactionAmount(db, id, { amount: 250 });
+    await updateTransaction(db, id, { ...same(ids), amount: 250 });
     const [row] = await listTransactions(db, RANGE);
-    expect(row).toMatchObject({ amount: 250, note: 'старый' });
+    expect(row).toMatchObject({ amount: 250, note: 'старый', date: '2026-10-05' });
   });
 
-  it('у перевода toAmount сбрасывается: после правки суммы он должен совпадать с ней', async () => {
+  it('меняет дату: операция переезжает в другой день и период', async () => {
+    const { db, ids, expense } = await setup();
+    const id = expense('2026-10-05', 100);
+    await updateTransaction(db, id, { ...same(ids), amount: 100, date: '2026-09-28' });
+    expect(await listTransactions(db, RANGE)).toHaveLength(0);
+    const september = await listTransactions(db, { start: '2026-09-01', endExclusive: '2026-10-01' });
+    expect(september.map((r) => [r.id, r.date])).toEqual([[id, '2026-09-28']]);
+  });
+
+  it('меняет счёт и категорию расхода', async () => {
+    const { db, ids, expense } = await setup();
+    const id = expense('2026-10-05', 100);
+    await updateTransaction(db, id, {
+      type: 'expense',
+      amount: 100,
+      fromAccountId: ids.account['Накопления']!,
+      categoryId: ids.category['Кафе']!,
+    });
+    const [row] = await listTransactions(db, RANGE);
+    expect(row).toMatchObject({ fromAccount: { name: 'Накопления' }, category: { name: 'Кафе' }, toAccount: null });
+  });
+
+  it('меняет счёт и категорию дохода', async () => {
     const { db, ids } = await setup();
     const id = insertTestTransaction(db, {
-      type: 'transfer',
-      amount: 1000,
-      toAmount: 900,
-      date: '2026-10-02',
-      fromAccountId: ids.account['Основная']!,
-      toAccountId: ids.account['Накопления']!,
+      type: 'income',
+      amount: 5000,
+      date: '2026-10-05',
+      toAccountId: ids.account['Основная']!,
+      categoryId: ids.category['Зарплата']!,
     });
-    await updateTransactionAmount(db, id, { amount: 2000 });
+    await updateTransaction(db, id, {
+      type: 'income',
+      amount: 5000,
+      toAccountId: ids.account['Накопления']!,
+      categoryId: ids.category['Подработка']!,
+    });
     const [row] = await listTransactions(db, RANGE);
-    expect(row).toMatchObject({ amount: 2000, toAmount: null });
+    expect(row).toMatchObject({
+      toAccount: { name: 'Накопления' },
+      category: { name: 'Подработка' },
+      fromAccount: null,
+    });
+  });
+
+  describe('перевод', () => {
+    const transfer = async () => {
+      const { db, ids } = await setup();
+      const id = insertTestTransaction(db, {
+        type: 'transfer',
+        amount: 1000,
+        toAmount: 900,
+        date: '2026-10-02',
+        fromAccountId: ids.account['Основная']!,
+        toAccountId: ids.account['Накопления']!,
+      });
+      return { db, ids, id };
+    };
+
+    it('toAmount сбрасывается: после правки суммы он должен совпадать с ней', async () => {
+      const { db, ids, id } = await transfer();
+      await updateTransaction(db, id, {
+        type: 'transfer',
+        amount: 2000,
+        fromAccountId: ids.account['Основная']!,
+        toAccountId: ids.account['Накопления']!,
+      });
+      const [row] = await listTransactions(db, RANGE);
+      expect(row).toMatchObject({ amount: 2000, toAmount: null });
+    });
+
+    it('меняет оба счёта', async () => {
+      const { db, ids, id } = await transfer();
+      await updateTransaction(db, id, {
+        type: 'transfer',
+        amount: 1000,
+        fromAccountId: ids.account['Накопления']!,
+        toAccountId: ids.account['Основная']!,
+      });
+      const [row] = await listTransactions(db, RANGE);
+      expect(row).toMatchObject({ fromAccount: { name: 'Накопления' }, toAccount: { name: 'Основная' } });
+    });
+
+    it('перевод на тот же счёт отклоняется', async () => {
+      const { db, ids, id } = await transfer();
+      await expect(
+        updateTransaction(db, id, {
+          type: 'transfer',
+          amount: 1000,
+          fromAccountId: ids.account['Основная']!,
+          toAccountId: ids.account['Основная']!,
+        }),
+      ).rejects.toThrow(RangeError);
+    });
   });
 
   it.each([0, -5, 1.5, Number.NaN, 100_000_000_000])('сумма %p отклоняется', async (amount) => {
-    const { db, expense } = await setup();
+    const { db, ids, expense } = await setup();
     const id = expense('2026-10-05', 100);
-    await expect(updateTransactionAmount(db, id, { amount })).rejects.toThrow(RangeError);
+    await expect(updateTransaction(db, id, { ...same(ids), amount })).rejects.toThrow(RangeError);
   });
 
-  it('удалённую или несуществующую операцию не трогает: false', async () => {
-    const { db, expense } = await setup();
+  it.each(['2026-13-01', '2026-02-30', 'вчера', ''])('дата «%s» отклоняется', async (date) => {
+    const { db, ids, expense } = await setup();
     const id = expense('2026-10-05', 100);
+    await expect(updateTransaction(db, id, { ...same(ids), amount: 100, date })).rejects.toThrow(RangeError);
+  });
+
+  it('другого вида, удалённую или несуществующую операцию не трогает: false', async () => {
+    const { db, ids, expense } = await setup();
+    const id = expense('2026-10-05', 100);
+    // доход вместо расхода: вид не меняется, поля чужого вида не пишутся
+    expect(
+      await updateTransaction(db, id, {
+        type: 'income',
+        amount: 500,
+        toAccountId: ids.account['Основная']!,
+        categoryId: ids.category['Зарплата']!,
+      }),
+    ).toBe(false);
+    const [untouched] = await listTransactions(db, RANGE);
+    expect(untouched).toMatchObject({ type: 'expense', amount: 100, toAccount: null });
     await softDeleteTransaction(db, id);
-    expect(await updateTransactionAmount(db, id, { amount: 500 })).toBe(false);
-    expect(await updateTransactionAmount(db, 'нет', { amount: 500 })).toBe(false);
+    expect(await updateTransaction(db, id, { ...same(ids), amount: 500 })).toBe(false);
+    expect(await updateTransaction(db, 'нет', { ...same(ids), amount: 500 })).toBe(false);
   });
 });
 

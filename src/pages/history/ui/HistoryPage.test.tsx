@@ -7,7 +7,7 @@ import { useEntryStore, useUndoStore } from '@/features/amount-entry';
 import { db } from '@/shared/db/client';
 import { accounts, transactions } from '@/shared/db/schema';
 import { insertTestTransaction, seededIds } from '@/shared/db/testing';
-import { toDateKey } from '@/shared/lib/period';
+import { addDays, toDateKey } from '@/shared/lib/period';
 
 import { HistoryPage } from './HistoryPage';
 
@@ -125,6 +125,38 @@ describe('HistoryPage', () => {
     const row = await db.select().from(transactions).where(eq(transactions.id, foodId)).get();
     expect(row).toMatchObject({ amount: 124500, note: 'Магнит', date: today });
     expect(useEntryStore.getState().session).toBeNull();
+  });
+
+  it('«Сохранить» пишет новые дату, счёт и категорию: операция уходит в другой день', async () => {
+    const { rowNode, byLabel } = await mount();
+    await act(async () => rowNode('Продукты').props.onPress());
+    const yesterday = addDays(today, -1);
+    act(() => {
+      useEntryStore.getState().setEditDate(yesterday);
+      useEntryStore.getState().retarget({
+        type: 'expense',
+        account: { id: ids.account['Накопления']!, name: 'Накопления' },
+        category: { id: ids.category['Кафе']!, name: 'Кафе' },
+      });
+    });
+    await act(async () => byLabel(`Сохранить ${MINUS}1${NB}240${NB}₽`)!.props.onPress());
+    const row = await db.select().from(transactions).where(eq(transactions.id, foodId)).get();
+    expect(row).toMatchObject({
+      date: yesterday,
+      fromAccountId: ids.account['Накопления'],
+      categoryId: ids.category['Кафе'],
+      amount: 124000,
+    });
+    expect(useEntryStore.getState().session).toBeNull();
+  });
+
+  it('варианты для выбора счёта и категории в шторке правки берутся из базы', async () => {
+    const { rowNode, byLabel } = await mount();
+    await act(async () => rowNode('Продукты').props.onPress());
+    await act(async () => byLabel('Счёт и категория: Основная → Продукты, изменить')!.props.onPress());
+    expect(byLabel('Накопления')).toBeDefined();
+    expect(byLabel('Кафе')).toBeDefined();
+    expect(byLabel('Зарплата')).toBeUndefined();
   });
 
   it('удалена в другом месте, пока шторка была открыта: «Операция уже удалена», шторка закрывается', async () => {

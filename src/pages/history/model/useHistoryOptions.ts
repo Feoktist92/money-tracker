@@ -2,17 +2,24 @@ import { useEffect, useState } from 'react';
 
 import { listAccounts, listArchivedAccounts } from '@/entities/account';
 import { listArchivedCategories, listCategories } from '@/entities/category';
+import type { EntryChoices } from '@/features/amount-entry';
 import type { FilterOption } from '@/features/history-filter';
 import { db } from '@/shared/db/client';
 import { useDataVersion } from '@/shared/db/useDataVersion';
 
 export interface HistoryOptions {
-  accounts: FilterOption[];
-  expenseCategories: FilterOption[];
-  incomeCategories: FilterOption[];
+  /** Для формы фильтров: активные и архивные (в истории они остаются). */
+  filter: { accounts: FilterOption[]; expenseCategories: FilterOption[]; incomeCategories: FilterOption[] };
+  /** Для шторки правки операции: только активные (текущий архивный шторка добавляет сама). */
+  choices: EntryChoices;
 }
 
-const EMPTY: HistoryOptions = { accounts: [], expenseCategories: [], incomeCategories: [] };
+const EMPTY: HistoryOptions = {
+  filter: { accounts: [], expenseCategories: [], incomeCategories: [] },
+  choices: { accounts: [], expenseCategories: [], incomeCategories: [] },
+};
+
+const parties = (list: { id: string; name: string }[]) => list.map(({ id, name }) => ({ id, name }));
 
 /** Архивные идут после активных и помечены: в истории они остаются, а в других местах скрыты. */
 const options = (active: { id: string; name: string }[], archived: { id: string; name: string }[]): FilterOption[] => [
@@ -21,8 +28,8 @@ const options = (active: { id: string; name: string }[], archived: { id: string;
 ];
 
 /**
- * Счета и категории для формы фильтров, включая архивные. Читаются только пока шторка открыта: остальное время
- * изменения базы не должны запускать лишние запросы.
+ * Счета и категории для формы фильтров (включая архивные) и для шторки правки (только активные). Читаются только пока
+ * одна из них открыта: остальное время изменения базы не должны запускать лишние запросы.
  */
 export function useHistoryOptions(enabled: boolean): HistoryOptions {
   const version = useDataVersion();
@@ -41,9 +48,16 @@ export function useHistoryOptions(enabled: boolean): HistoryOptions {
       ]);
       if (cancelled) return;
       setResult({
-        accounts: options(accounts, archivedAccounts),
-        expenseCategories: options(expense, archivedExpense),
-        incomeCategories: options(income, archivedIncome),
+        filter: {
+          accounts: options(accounts, archivedAccounts),
+          expenseCategories: options(expense, archivedExpense),
+          incomeCategories: options(income, archivedIncome),
+        },
+        choices: {
+          accounts: parties(accounts),
+          expenseCategories: parties(expense),
+          incomeCategories: parties(income),
+        },
       });
     })().catch(() => undefined);
     return () => {

@@ -4,8 +4,12 @@ import {
   dayLabel,
   daysLeftInPeriod,
   isDateKey,
+  longDate,
+  monthGrid,
   monthNameGenitive,
   monthNameNominative,
+  monthOf,
+  monthTitle,
   periodOf,
   periodRange,
   periodsBetween,
@@ -13,6 +17,7 @@ import {
   shiftPeriod,
   shortDate,
   toDateKey,
+  WEEKDAY_HEADERS,
 } from './period';
 
 describe('periodOf', () => {
@@ -147,5 +152,50 @@ describe('dayLabel и shortDate', () => {
 
   it('кривая дата — ошибка', () => {
     expect(() => dayLabel('2026-13-01', today)).toThrow(RangeError);
+  });
+});
+
+describe('календарь месяца', () => {
+  it('заголовки столбцов — неделя с понедельника', () => {
+    expect([...WEEKDAY_HEADERS]).toEqual(['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']);
+  });
+
+  it('октябрь 2026: 1-е — четверг, 31-е — суббота, пять недель', () => {
+    const grid = monthGrid('2026-10');
+    expect(grid).toHaveLength(5);
+    expect(grid[0]).toEqual([null, null, null, '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04']);
+    expect(grid[4]).toEqual(['2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', null]);
+  });
+
+  it('каждая неделя из семи клеток, дни идут подряд без пропусков', () => {
+    for (const month of ['2026-02', '2026-03', '2024-02', '2026-11', '2025-12']) {
+      const grid = monthGrid(month);
+      expect(grid.every((week) => week.length === 7)).toBe(true);
+      const days = grid.flat().filter((cell): cell is string => cell !== null);
+      expect(days[0]).toBe(`${month}-01`);
+      for (let i = 1; i < days.length; i += 1) expect(days[i]).toBe(addDays(days[i - 1]!, 1));
+    }
+  });
+
+  it('февраль: 28 дней в обычный год и 29 в високосный', () => {
+    const count = (month: string) => monthGrid(month).flat().filter(Boolean).length;
+    expect(count('2026-02')).toBe(28);
+    expect(count('2024-02')).toBe(29);
+  });
+
+  it('месяц, начинающийся с понедельника и кончающийся воскресеньем, — четыре недели без пустых клеток (февраль 2027)', () => {
+    const grid = monthGrid('2027-02');
+    expect(grid).toHaveLength(4);
+    expect(grid.flat().every((cell) => cell !== null)).toBe(true);
+  });
+
+  it('кривый месяц — ошибка', () => {
+    expect(() => monthGrid('2026-13')).toThrow(RangeError);
+  });
+
+  it('monthOf, monthTitle, longDate', () => {
+    expect(monthOf('2026-10-30')).toBe('2026-10');
+    expect(monthTitle('2026-10')).toBe('Октябрь 2026');
+    expect(longDate('2026-10-05')).toBe('5 октября 2026');
   });
 });

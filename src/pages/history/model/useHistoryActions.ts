@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 
-import { type HistoryRow, softDeleteTransaction, updateTransactionAmount } from '@/entities/transaction';
-import { type EntryDraft, useEntryStore, useUndoStore } from '@/features/amount-entry';
+import { type HistoryRow, softDeleteTransaction, updateTransaction } from '@/entities/transaction';
+import { buildPatch, type EntryDraft, useEntryStore, useUndoStore } from '@/features/amount-entry';
 import { db } from '@/shared/db/client';
 import type { DateKey } from '@/shared/lib/period';
 import { rowView } from '@/widgets/history-list';
@@ -31,7 +31,7 @@ export function useHistoryActions(today: DateKey | undefined) {
     if (!draft.editId || busy.current) return;
     busy.current = true;
     try {
-      const updated = await updateTransactionAmount(db, draft.editId, { amount: draft.amount, note: draft.note });
+      const updated = await updateTransaction(db, draft.editId, buildPatch(draft));
       if (!updated) Alert.alert('Операция уже удалена', 'Изменения не сохранены.');
       // За время записи шторку могли закрыть или открыть для другой операции — чужую не закрываем
       const { edit, close } = useEntryStore.getState();

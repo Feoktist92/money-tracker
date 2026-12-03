@@ -4,7 +4,9 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { describeAmount, expressionFromKopecks, isRecordable } from '@/shared/lib/amount-input';
+import { useKeyboardInset } from '@/shared/lib/keyboard';
 import { formatMoney, type Kopecks } from '@/shared/lib/money';
+import { longDate, shortDate } from '@/shared/lib/period';
 import { fontFamily } from '@/shared/theme/fonts';
 import { useTokens } from '@/shared/theme/useTokens';
 import { AppIcon } from '@/shared/ui/AppIcon';
@@ -13,16 +15,18 @@ import { AppText } from '@/shared/ui/AppText';
 import { useEntryStore } from '../model/entryStore';
 import { previewFits, sheetBottomPadding } from '../model/sheetLayout';
 import { startSlideIn } from '../model/slideIn';
-import { useKeyboardInset } from '@/shared/lib/keyboard';
 import {
   actionLabel,
   afterLine,
   contextLabel,
+  type EntryChoices,
   type EntryDraft,
   type EntryInfo,
   type EntrySession,
 } from '../model/session';
+import { DateSheet } from './DateSheet';
 import { Keypad } from './Keypad';
+import { PartiesSheet } from './PartiesSheet';
 
 export interface AmountSheetProps {
   /** Цифры для строки «Останется» (обзор бюджета и балансы счетов со страницы). */
@@ -33,6 +37,11 @@ export interface AmountSheetProps {
   preview?: (amount: Kopecks | null) => ReactNode;
   /** Нажата кнопка «Записать» или «Сохранить»: страница пишет операцию в базу. */
   onRecord: (draft: EntryDraft) => void;
+  /**
+   * Из чего выбирать счёт и категорию при правке. Без него строка контекста не нажимается: при записи новой операции
+   * счёт и категорию задаёт бросок монеты.
+   */
+  choices?: EntryChoices;
   /**
    * Чья это шторка. Вкладки смонтированы одновременно и читают одно хранилище, поэтому каждая шторка показывается только
    * для своего вида сессии: 'record' — новая запись (главный экран), 'edit' — правка операции (история).
@@ -56,7 +65,14 @@ export function AmountSheet({ mode = 'record', ...props }: AmountSheetProps) {
   ) : null;
 }
 
-function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProps & { session: EntrySession }) {
+function SheetBody({
+  session,
+  info,
+  recent,
+  preview,
+  onRecord,
+  choices,
+}: AmountSheetProps & { session: EntrySession }) {
   const t = useTokens();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardInset();
@@ -74,7 +90,9 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
   const dayOffset = useEntryStore((state) => state.dayOffset);
   const note = useEntryStore((state) => state.note);
   const edit = useEntryStore((state) => state.edit);
-  const { press, setExpression, setDayOffset, setNote, close } = useEntryStore.getState();
+  const { press, setExpression, setDayOffset, setNote, setEditDate, retarget, close } = useEntryStore.getState();
+  // Какое окно выбора открыто поверх шторки (правка операции): календарь или счёт и категория
+  const [picker, setPicker] = useState<'date' | 'parties' | null>(null);
   // Поле открыто сразу, если комментарий уже есть (правка операции), но в фокус оно встаёт только по нажатию на кнопку:
   // иначе системная клавиатура сразу прячет цифровую
   const [noteOpen, setNoteOpen] = useState(note.length > 0);
@@ -121,13 +139,35 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
           contentContainerStyle={[styles.content, { paddingBottom: sheetBottomPadding(insets.bottom, keyboard) }]}
         >
           <View style={styles.contextRow}>
-            <AppText variant="label" numberOfLines={1} style={styles.context}>
-              {contextLabel(session)}
-            </AppText>
-            {edit ? (
-              <AppText variant="label" color={t.inkSecondary} accessibilityLabel={`Дата операции ${edit.dateLabel}`}>
-                {edit.dateLabel}
+            {edit && choices ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Счёт и категория: ${contextLabel(session)}, изменить`}
+                onPress={() => setPicker('parties')}
+                style={styles.contextButton}
+              >
+                <AppText variant="label" numberOfLines={1} style={styles.contextText}>
+                  {contextLabel(session)}
+                </AppText>
+                <AppIcon name="chevron-down" size={18} color={t.inkSecondary} />
+              </Pressable>
+            ) : (
+              <AppText variant="label" numberOfLines={1} style={styles.context}>
+                {contextLabel(session)}
               </AppText>
+            )}
+            {edit ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Дата операции ${longDate(edit.date)}, изменить`}
+                onPress={() => setPicker('date')}
+                style={styles.dateButton}
+              >
+                <AppText variant="label" color={t.inkSecondary}>
+                  {shortDate(edit.date, edit.today)}
+                </AppText>
+                <AppIcon name="chevron-down" size={18} color={t.inkSecondary} />
+              </Pressable>
             ) : (
               <>
                 <DayChip label="Сегодня" selected={dayOffset === 0} onPress={() => setDayOffset(0)} />
@@ -218,7 +258,15 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
             accessibilityState={{ disabled: !recordable }}
             disabled={!recordable}
             onPress={() => {
-              if (amount !== null) onRecord({ session, amount, dayOffset, note, ...(edit ? { editId: edit.id } : {}) });
+              if (amount !== null) {
+                onRecord({
+                  session,
+                  amount,
+                  dayOffset,
+                  note,
+                  ...(edit ? { editId: edit.id, editDate: edit.date } : {}),
+                });
+              }
             }}
             style={[styles.action, { backgroundColor: recordable ? t.accent : t.divider }]}
           >
@@ -228,6 +276,12 @@ function SheetBody({ session, info, recent, preview, onRecord }: AmountSheetProp
           </Pressable>
         </ScrollView>
       </Animated.View>
+      {picker === 'date' && edit ? (
+        <DateSheet value={edit.date} today={edit.today} onSelect={setEditDate} onClose={() => setPicker(null)} />
+      ) : null}
+      {picker === 'parties' && choices ? (
+        <PartiesSheet session={session} choices={choices} onChange={retarget} onClose={() => setPicker(null)} />
+      ) : null}
     </View>
   );
 }
@@ -258,6 +312,9 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 16, gap: 8 },
   contextRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 48 },
   context: { flex: 1 },
+  contextText: { flexShrink: 1 },
+  contextButton: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  dateButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 8 },
   dayChip: { minHeight: 48, paddingHorizontal: 12, borderRadius: 24, justifyContent: 'center' },
   expression: { minHeight: 16 },
   after: { minHeight: 16 },

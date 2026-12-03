@@ -1,7 +1,7 @@
 import type { HistoryRow } from '@/entities/transaction';
 import type { EntryEdit, EntrySession } from '@/features/amount-entry';
 import { expressionFromKopecks } from '@/shared/lib/amount-input';
-import { type DateKey, shortDate } from '@/shared/lib/period';
+import type { DateKey } from '@/shared/lib/period';
 
 /** Вид операции для шторки: те же сессии, что и при записи, только с её счетом и категорией. null — данные повреждены (нет счёта или категории). */
 export function sessionFromRow(row: HistoryRow): EntrySession | null {
@@ -21,11 +21,12 @@ export function sessionFromRow(row: HistoryRow): EntrySession | null {
   return from && to ? { type: 'transfer', from, to } : null;
 }
 
-/** Что подставить в шторку при правке: id, дата для показа, текущая сумма и комментарий. */
+/** Что подставить в шторку при правке: id, дата операции, сегодня, текущая сумма и комментарий. */
 export function editFromRow(row: HistoryRow, today: DateKey): EntryEdit & { expression: string; note: string } {
   return {
     id: row.id,
-    dateLabel: shortDate(row.date, today),
+    date: row.date,
+    today,
     expression: expressionFromKopecks(row.amount),
     note: row.note ?? '',
   };
