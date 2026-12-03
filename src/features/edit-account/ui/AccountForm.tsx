@@ -32,7 +32,7 @@ function MinusToggle({ selected, onPress }: { selected: boolean; onPress: () => 
       accessibilityLabel="Овердрафт: минус перед суммой"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.minus, { backgroundColor: selected ? t.tonal : t.key }]}
+      style={[styles.minus, { backgroundColor: selected ? t.tonal : t.field }]}
     >
       <AppText variant="label" color={selected ? t.onTonal : t.ink}>
         Минус

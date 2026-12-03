@@ -32,7 +32,7 @@ export function Chips<T extends string>({
               accessibilityLabel={option.label}
               accessibilityState={{ selected }}
               onPress={() => onChange(option.value)}
-              style={[styles.chip, { backgroundColor: selected ? t.tonal : t.key }]}
+              style={[styles.chip, { backgroundColor: selected ? t.tonal : t.field }]}
             >
               <AppText variant="label" color={selected ? t.onTonal : t.ink}>
                 {option.label}
