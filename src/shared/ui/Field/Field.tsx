@@ -34,7 +34,7 @@ export function Field({ label, error, hint, accessory, ...input }: FieldProps) {
           {...input}
           style={[
             styles.input,
-            { backgroundColor: t.key, color: t.ink, fontFamily: fontFamily[400] },
+            { backgroundColor: t.field, color: t.ink, fontFamily: fontFamily[400] },
             error ? { borderColor: t.over.text } : null,
           ]}
         />

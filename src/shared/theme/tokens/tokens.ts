@@ -8,6 +8,8 @@ export interface ThemeTokens {
   tile: string;
   fill: string;
   key: string;
+  /** Фон полей и чипов на фоне экрана (ground); key рассчитан на клавиши на белой шторке и в светлой теме сливается с ground. */
+  field: string;
   divider: string;
   ink: string;
   inkSecondary: string;
@@ -30,6 +32,7 @@ export const tokens = {
     tile: '#E7E4F4',
     fill: '#C9C1EE',
     key: '#F4F3F8',
+    field: '#FFFFFF',
     divider: '#ECE9F6',
     ink: '#1B1730',
     inkSecondary: '#4A4470',
@@ -49,6 +52,7 @@ export const tokens = {
     tile: '#1E1B30',
     fill: '#3A3366',
     key: '#2A2546',
+    field: '#2A2546',
     divider: '#2A2546',
     ink: '#EFEDFA',
     inkSecondary: '#B2ABD6',

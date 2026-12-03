@@ -17,6 +17,7 @@
       --color-tile: #e7e4f4;
       --color-fill: #c9c1ee;
       --color-key: #f4f3f8;
+      --color-field: #ffffff;
       --color-divider: #ece9f6;
       --color-ink: #1b1730;
       --color-ink-secondary: #4a4470;
@@ -55,6 +56,7 @@
       --color-tile: #1e1b30;
       --color-fill: #3a3366;
       --color-key: #2a2546;
+      --color-field: #2a2546;
       --color-divider: #2a2546;
       --color-ink: #efedfa;
       --color-ink-secondary: #b2abd6;

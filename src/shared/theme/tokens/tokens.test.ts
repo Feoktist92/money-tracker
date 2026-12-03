@@ -20,6 +20,7 @@ const CSS_VARIABLE: Record<string, (t: ThemeTokens) => string> = {
   '--color-tile': (t) => t.tile,
   '--color-fill': (t) => t.fill,
   '--color-key': (t) => t.key,
+  '--color-field': (t) => t.field,
   '--color-divider': (t) => t.divider,
   '--color-ink': (t) => t.ink,
   '--foreground': (t) => t.ink,

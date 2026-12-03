@@ -37,7 +37,7 @@ export function IconPicker({
               accessibilityLabel={`Значок: ${ICON_NAMES[name] ?? name}`}
               accessibilityState={{ selected }}
               onPress={() => onChange(name)}
-              style={[styles.cell, { backgroundColor: t.key }, selected && { borderColor: tone, borderWidth: 2 }]}
+              style={[styles.cell, { backgroundColor: t.field }, selected && { borderColor: tone, borderWidth: 2 }]}
             >
               <AppIcon name={name} size={22} color={selected ? tone : t.ink} />
             </Pressable>
