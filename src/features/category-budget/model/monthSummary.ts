@@ -61,7 +61,14 @@ export function summaryRows({
     { key: 'available', label: 'Доступно', value: money(month.available), tone: 'normal' },
     { key: 'spent', label: 'Потрачено', value: money(month.spent), tone: 'normal' },
     month.closing >= 0
-      ? { key: 'remaining', label: 'Осталось', value: money(month.closing), tone: state === 'near' ? 'near' : 'normal' }
+      ? {
+          key: 'remaining',
+          label: 'Осталось',
+          value: money(month.closing),
+          tone: state === 'near' ? 'near' : 'normal',
+          // цвет «почти» дублируется словом (TalkBack и тем, кто не различает цвета)
+          ...(state === 'near' ? { note: 'почти исчерпан' } : {}),
+        }
       : { key: 'remaining', label: 'Перерасход', value: money(-month.closing), tone: 'over' },
   );
   return rows;
@@ -72,5 +79,5 @@ export function spokenSummary(rows: readonly SummaryRow[]): string {
   return rows
     .map((row) => `${row.label} ${row.value}${row.note ? ` (${row.note})` : ''}`)
     .join(', ')
-    .replaceAll(' ', ' ');
+    .replaceAll('\u00A0', ' ');
 }

@@ -4,8 +4,24 @@ import { act, create } from 'react-test-renderer';
 import { MonthsTable } from './MonthsTable';
 
 const months = [
-  { period: '2026-09', limit: 500_000, carryIn: 0, available: 500_000, spent: 440_000, closing: 60_000 },
-  { period: '2026-10', limit: 500_000, carryIn: 60_000, available: 560_000, spent: 380_000, closing: 180_000 },
+  {
+    period: '2026-09',
+    hasLimit: true,
+    limit: 500_000,
+    carryIn: 0,
+    available: 500_000,
+    spent: 440_000,
+    closing: 60_000,
+  },
+  {
+    period: '2026-10',
+    hasLimit: true,
+    limit: 500_000,
+    carryIn: 60_000,
+    available: 560_000,
+    spent: 380_000,
+    closing: 180_000,
+  },
 ];
 const titleOf = (period: string) => (period === '2026-09' ? 'Сентябрь' : 'Октябрь');
 

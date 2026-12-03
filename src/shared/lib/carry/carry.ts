@@ -16,6 +16,8 @@ export interface CategoryCarryInput {
 
 export interface CategoryMonth {
   period: PeriodKey;
+  /** Задан ли лимит месяца (общий или переопределение); без него `limit` = 0 и перенос не действует. */
+  hasLimit: boolean;
   limit: Kopecks;
   carryIn: Kopecks;
   available: Kopecks;
@@ -36,22 +38,25 @@ function chainStart(input: CategoryCarryInput, until: PeriodKey): PeriodKey {
  * Цепочка месяцев категории от начала переноса до until (последний элемент — until). PLAN §5.2:
  * available = limit + carryIn; closing = available − spent;
  * carryIn: none → 0, surplus → max(0, closing предыдущего), surplus_debt → closing предыдущего.
+ * Месяц без лимита (нет ни общего, ни переопределения) переноса не принимает и дальше ничего не передаёт: без лимита
+ * траты — не перерасход, и «долгом» они не копятся (иначе лимит, заданный потом на один месяц, съели бы все прошлые траты).
  */
 export function computeCategoryMonths(input: CategoryCarryInput, until: PeriodKey): CategoryMonth[] {
   const months: CategoryMonth[] = [];
   let previousClosing: Kopecks | null = null;
   for (const period of periodsBetween(chainStart(input, until), until)) {
+    const hasLimit = input.overrides[period] !== undefined || input.monthlyLimit !== null;
     const limit = input.overrides[period] ?? input.monthlyLimit ?? 0;
     const spent = input.spent[period] ?? 0;
     let carryIn = 0;
-    if (previousClosing !== null) {
+    if (hasLimit && previousClosing !== null) {
       if (input.carryMode === 'surplus') carryIn = Math.max(0, previousClosing);
       if (input.carryMode === 'surplus_debt') carryIn = previousClosing;
     }
     const available = limit + carryIn;
     const closing = available - spent;
-    months.push({ period, limit, carryIn, available, spent, closing });
-    previousClosing = closing;
+    months.push({ period, hasLimit, limit, carryIn, available, spent, closing });
+    previousClosing = hasLimit ? closing : null;
   }
   return months;
 }

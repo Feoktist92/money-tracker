@@ -121,3 +121,60 @@ describe('computeCategoryMonths', () => {
     expect(rows(input, '2026-10')).toEqual([['2026-10', 500000, 0, 500000, 100000, 400000]]);
   });
 });
+
+describe('месяц без лимита', () => {
+  const noLimit: CategoryCarryInput = { ...base, monthlyLimit: null, carryMode: 'surplus_debt', carryStart: null };
+
+  it('«Остаток и долг» без общего лимита: прошлые траты не копятся долгом, лимит только на один месяц не съедается', () => {
+    const input = {
+      ...noLimit,
+      overrides: { '2026-10': 500_000 },
+      spent: { '2026-06': 300_000, '2026-09': 200_000, '2026-10': 100_000 },
+    };
+    const months = computeCategoryMonths(input, '2026-10');
+    expect(months.at(-1)).toMatchObject({
+      hasLimit: true,
+      limit: 500_000,
+      carryIn: 0,
+      available: 500_000,
+      closing: 400_000,
+    });
+    expect(months.slice(0, -1).every((m) => !m.hasLimit && m.carryIn === 0 && m.limit === 0)).toBe(true);
+  });
+
+  it('«Остаток»: профицит месяца с лимитом не переносится в следующий месяц без лимита', () => {
+    const input = {
+      ...noLimit,
+      carryMode: 'surplus' as const,
+      carryStart: '2026-08',
+      overrides: { '2026-08': 500_000 },
+      spent: { '2026-08': 100_000 },
+    };
+    expect(computeCategoryMonths(input, '2026-09').map((m) => [m.period, m.hasLimit, m.carryIn, m.available])).toEqual([
+      ['2026-08', true, 0, 500_000],
+      ['2026-09', false, 0, 0],
+    ]);
+  });
+
+  it('месяц без лимита разрывает цепочку: после него перенос снова с нуля', () => {
+    const input = {
+      ...noLimit,
+      carryMode: 'surplus' as const,
+      carryStart: '2026-05',
+      overrides: { '2026-05': 500_000, '2026-07': 500_000 },
+      spent: { '2026-05': 100_000, '2026-06': 50_000 },
+    };
+    const months = computeCategoryMonths(input, '2026-07');
+    expect(months.map((m) => [m.period, m.hasLimit, m.carryIn])).toEqual([
+      ['2026-05', true, 0],
+      ['2026-06', false, 0],
+      ['2026-07', true, 0],
+    ]);
+  });
+
+  it('есть общий лимит — hasLimit у всех месяцев, поведение прежнее', () => {
+    const months = computeCategoryMonths({ ...base, carryStart: '2026-08', spent: { '2026-08': 100_000 } }, '2026-09');
+    expect(months.every((m) => m.hasLimit)).toBe(true);
+    expect(months[1]!.carryIn).toBe(400_000);
+  });
+});

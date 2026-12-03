@@ -25,6 +25,12 @@ function mount(props: Partial<React.ComponentProps<typeof CarrySettings>> = {}) 
 }
 
 describe('CarrySettings', () => {
+  it('подпись чипов «Режим»: заголовок раздела «Перенос остатка» страница показывает сама, дубля нет', () => {
+    const { texts } = mount();
+    expect(texts()).toContain('Режим');
+    expect(texts()).not.toContain('Перенос остатка');
+  });
+
   it('три режима, выбранный помечен, под ним пояснение', () => {
     const { button, texts } = mount();
     expect(button('Не переносить')!.props.accessibilityState).toEqual({ selected: false });
@@ -45,6 +51,16 @@ describe('CarrySettings', () => {
     expect(onChange).toHaveBeenLastCalledWith({ carryMode: 'surplus_debt', carryStart: '2026-09' });
     act(() => button('Не переносить')!.props.onPress());
     expect(onChange).toHaveBeenLastCalledWith({ carryMode: 'none', carryStart: null });
+  });
+
+  it('нажатие на уже выбранный режим или «Считать с» ничего не пишет', () => {
+    const { button, onChange } = mount({ carryStart: null });
+    act(() => button('Остаток')!.props.onPress());
+    act(() => button('С первой траты')!.props.onPress());
+    expect(onChange).not.toHaveBeenCalled();
+    const same = mount({ carryStart: '2026-12' });
+    act(() => same.button('С этого месяца')!.props.onPress());
+    expect(same.onChange).not.toHaveBeenCalled();
   });
 
   it('«С первой траты» и «С этого месяца»', () => {

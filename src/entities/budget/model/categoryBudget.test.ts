@@ -48,7 +48,15 @@ describe('getCategoryBudget', () => {
       category: { id: food, name: 'Продукты', monthlyLimit: 1_800_000, carryMode: 'none', carryStart: null },
     });
     expect(budget!.months).toEqual([
-      { period: '2026-10', limit: 1_800_000, carryIn: 0, available: 1_800_000, spent: 400_000, closing: 1_400_000 },
+      {
+        period: '2026-10',
+        hasLimit: true,
+        limit: 1_800_000,
+        carryIn: 0,
+        available: 1_800_000,
+        spent: 400_000,
+        closing: 1_400_000,
+      },
     ]);
   });
 
@@ -139,6 +147,53 @@ describe('getCategoryBudget', () => {
       available: row.available,
       spent: row.spent,
       closing: row.remaining,
+    });
+  });
+
+  it('без общего лимита в режиме «Остаток и долг»: прошлые траты не копятся долгом, лимит месяца не съедается', async () => {
+    const { db, food, spend, configure } = await setup();
+    await configure({ monthlyLimit: null, carryMode: 'surplus_debt', carryStart: null });
+    spend('2026-06-10', 300_000);
+    spend('2026-09-10', 200_000);
+    spend('2026-10-10', 100_000);
+    db.insert(limitOverrides).values({ categoryId: food, period: '2026-10', amount: 500_000 }).run();
+    const budget = (await getCategoryBudget(db, food, '2026-10', SETTINGS))!;
+    expect(budget.months.at(-1)).toMatchObject({ hasLimit: true, carryIn: 0, available: 500_000, closing: 400_000 });
+    // главный экран считает так же
+    const row = (await getBudgetOverview(db, '2026-10-15', SETTINGS)).rows.find((r) => r.categoryId === food)!;
+    expect(row).toMatchObject({ carryIn: 0, available: 500_000, remaining: 400_000 });
+  });
+
+  describe('согласован с главным экраном в сложных случаях', () => {
+    const compare = async (settings: typeof SETTINGS, today: string, period: string) => {
+      const { db, food, spend, configure } = await setup();
+      await configure({ monthlyLimit: 500_000, carryMode: 'surplus_debt', carryStart: null });
+      // перерасход в прошлом месяце, лимит месяца в середине цепочки, трата в текущем
+      spend('2026-08-12', 440_000);
+      spend('2026-09-12', 730_000);
+      spend('2026-10-12', 80_000);
+      db.insert(limitOverrides).values({ categoryId: food, period: '2026-09', amount: 600_000 }).run();
+      const overview = await getBudgetOverview(db, today, settings);
+      const row = overview.rows.find((r) => r.categoryId === food)!;
+      const month = (await getCategoryBudget(db, food, period, settings))!.months.at(-1)!;
+      expect(month).toMatchObject({
+        limit: row.limit,
+        carryIn: row.carryIn,
+        available: row.available,
+        spent: row.spent,
+        closing: row.remaining,
+      });
+      return month;
+    };
+
+    it('«Остаток и долг», перерасход и лимит месяца в середине цепочки (начало месяца с 1-го)', async () => {
+      const month = await compare(SETTINGS, '2026-10-15', '2026-10');
+      // август: 5 000 − 4 400 = 600; сентябрь: лимит 6 000 + 600 − 7 300 = −700; октябрь: 5 000 − 700 − 800
+      expect(month).toMatchObject({ carryIn: -70_000, available: 430_000, closing: 350_000 });
+    });
+
+    it('начало месяца с 10-го числа: те же правила и тот же результат на обоих экранах', async () => {
+      await compare({ monthStartDay: 10, nearThreshold: 0.9 }, '2026-10-25', '2026-10');
     });
   });
 });

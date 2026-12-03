@@ -3,7 +3,7 @@ import { type Href, router } from 'expo-router';
 import { Screen } from '@/shared/ui/Screen';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 
-import { goBack } from '../model/goBack';
+import { goBack } from '@/shared/lib/navigation';
 import { useCategoriesScreen } from '../model/useCategoriesScreen';
 import { CategoriesList } from './CategoriesList';
 

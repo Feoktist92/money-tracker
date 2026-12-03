@@ -1,8 +1,9 @@
 import { spokenSummary, summaryRows } from './monthSummary';
 
-const NB = ' ';
+const NB = '\u00A0';
 const month = (patch: Partial<Parameters<typeof summaryRows>[0]['month']> = {}) => ({
   period: '2026-12',
+  hasLimit: true,
   limit: 500_000,
   carryIn: 0,
   available: 500_000,
@@ -49,6 +50,13 @@ describe('summaryRows', () => {
       value: `600${NB}₽`,
       tone: 'over',
     });
+  });
+
+  it('«почти»: цвет дублируется словом в строке и в озвучивании', () => {
+    const near = rows({ state: 'near', month: month({ spent: 460_000, closing: 40_000 }) });
+    expect(near.at(-1)).toMatchObject({ label: 'Осталось', tone: 'near', note: 'почти исчерпан' });
+    expect(spokenSummary(near)).toContain('Осталось 400 ₽ (почти исчерпан)');
+    expect(rows().at(-1)).not.toHaveProperty('note');
   });
 
   it('без лимита: «Лимит не задан» и траты', () => {

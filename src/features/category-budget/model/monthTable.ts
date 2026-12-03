@@ -16,12 +16,16 @@ export interface MonthTableRow {
   overspent: boolean;
 }
 
-const plain = (value: Kopecks) => formatMoney(value, { kopecks: 'never', currency: false });
-const signed = (value: Kopecks) => formatMoney(value, { kopecks: 'never', currency: false, sign: 'always' });
+const DASH = '—';
+
+// Копейки показываются, если они есть: каждая ячейка таблицы должна совпадать с карточкой расчёта и сходиться по
+// арифметике (округление ячеек до рублей давало бы «5 000 − 5 000 = 1» и «перерасход 0»).
+const plain = (value: Kopecks) => formatMoney(value, { kopecks: 'auto', currency: false });
+const signed = (value: Kopecks) => formatMoney(value, { kopecks: 'auto', currency: false, sign: 'always' });
 
 /**
- * Строки таблицы «как копился остаток»: месяцы цепочки в порядке от старого к новому. Суммы без «₽» и без копеек
- * (обзор), перенос со знаком «+»/«−», у нулевого переноса прочерк.
+ * Строки таблицы «как копился остаток»: месяцы цепочки в порядке от старого к новому. Суммы без «₽», перенос со знаком
+ * «+»/«−», у нулевого переноса прочерк. У месяца без лимита лимит и остаток — прочерк (перерасхода без лимита нет).
  */
 export function monthTableRows(
   months: readonly CategoryMonth[],
@@ -30,24 +34,24 @@ export function monthTableRows(
 ): MonthTableRow[] {
   return months.map((month) => {
     const title = titleOf(month.period);
-    const carry = month.carryIn === 0 ? '—' : signed(month.carryIn);
-    const closing =
-      month.closing < 0 ? formatMoney(month.closing, { kopecks: 'never', currency: false }) : plain(month.closing);
+    const carry = month.carryIn === 0 ? DASH : signed(month.carryIn);
+    const overspent = month.hasLimit && month.closing < 0;
+    const closing = month.hasLimit ? plain(month.closing) : DASH;
+    const tail = !month.hasLimit
+      ? `лимит не задан, потрачено ${plain(month.spent)}`
+      : `лимит ${plain(month.limit)}, ${month.carryIn === 0 ? 'без переноса' : `перенос ${carry}`}, потрачено ${plain(month.spent)}, ${
+          overspent ? `перерасход ${plain(-month.closing)}` : `осталось ${closing}`
+        }`;
     return {
       period: month.period,
       title,
-      limit: plain(month.limit),
+      limit: month.hasLimit ? plain(month.limit) : DASH,
       carry,
       spent: plain(month.spent),
       closing,
       selected: month.period === selected,
-      overspent: month.closing < 0,
-      spoken: `${title}: лимит ${plain(month.limit)}, ${
-        month.carryIn === 0 ? 'без переноса' : `перенос ${carry}`
-      }, потрачено ${plain(month.spent)}, ${month.closing < 0 ? `перерасход ${plain(-month.closing)}` : `осталось ${closing}`}`.replaceAll(
-        ' ',
-        ' ',
-      ),
+      overspent,
+      spoken: `${title}: ${tail}`.replaceAll('\u00A0', ' '),
     };
   });
 }
