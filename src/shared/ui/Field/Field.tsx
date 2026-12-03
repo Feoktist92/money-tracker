@@ -17,10 +17,12 @@ export interface FieldProps extends Pick<
   hint?: string;
   /** Узел справа от поля (например, кнопка-переключатель знака). */
   accessory?: ReactNode;
+  /** Поле лежит на панели (шторка), а не на фоне экрана: фон поля — цвет клавиши, иначе на белой панели его не видно. */
+  onSurface?: boolean;
 }
 
 /** Поле формы: подпись над полем, поле 48 dp (справа можно поставить accessory), ошибка или подсказка под ним (ошибка озвучивается как live region). */
-export function Field({ label, error, hint, accessory, ...input }: FieldProps) {
+export function Field({ label, error, hint, accessory, onSurface = false, ...input }: FieldProps) {
   const t = useTokens();
   return (
     <View style={styles.root}>
@@ -34,7 +36,7 @@ export function Field({ label, error, hint, accessory, ...input }: FieldProps) {
           {...input}
           style={[
             styles.input,
-            { backgroundColor: t.field, color: t.ink, fontFamily: fontFamily[400] },
+            { backgroundColor: onSurface ? t.key : t.field, color: t.ink, fontFamily: fontFamily[400] },
             error ? { borderColor: t.over.text } : null,
           ]}
         />

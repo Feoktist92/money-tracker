@@ -36,6 +36,7 @@ export function PartiesSheet({
       options={partyOptions(list, current, exclude)}
       value={current.id}
       onChange={(id) => set(resolveParty(list, current, id))}
+      onSurface
     />
   );
 
