@@ -1,4 +1,4 @@
-import { ozonPresets, parseOzonStatement, StatementError, type TextItem } from './ozon';
+import { ozonCard, ozonPresets, parseOzonStatement, StatementError, type TextItem } from './ozon';
 import { classifyRow } from './rules';
 
 /** Синтетическая выписка той же вёрстки, что у банка: все имена, номера и суммы выдуманы. */
@@ -151,6 +151,39 @@ describe('parseOzonStatement', () => {
     expect(rows[1]?.text).toBe('Перевод собственных средств. Без НДС.');
   });
 
+  it('шапка таблицы, повторённая на новой странице, не прилипает ни к назначению, ни к номеру документа', () => {
+    const head = (top: number) => [
+      item('Дата операции', 55, top),
+      item('Сумма операции', 383, top),
+      item('Назначение', 220, top - 14),
+      item('Документ', 162, top - 22),
+    ];
+    const first = table([CARD], 429);
+    const start = table([{ ...OWN, desc: ['Перевод', 'собственных'] }], first.bottom);
+    const second = table([SELF_SBP], 700);
+    const pages = [
+      [...header('1 000.00 ₽'), ...first.items, ...start.items],
+      [
+        // шапка сразу над продолжением разорванной операции; слова бывают и отдельными кусками
+        item('Дата', 55, 820),
+        item('операции', 75, 820),
+        item('Назначение', 220, 810),
+        item('платежа', 262, 810),
+        item('средств. Без', 220, 798),
+        item('в', 220, 790),
+        item('НДС.', 220, 782),
+        ...head(760),
+        ...second.items,
+        ...footer(second.bottom - 10, '1 000.00 ₽', '700.00 ₽', '1 300.00 ₽'),
+      ],
+    ];
+    const rows = parseOzonStatement(pages).rows;
+    // короткая строка «в» после настоящего продолжения — часть назначения, а не шапка
+    expect(rows[1]?.text).toBe('Перевод собственных средств. Без в НДС.');
+    expect(rows[1]?.externalId).toBe('10000000207');
+    expect(rows.map((r) => r.externalId)).toEqual(['10000000120', '10000000207', '10000000338']);
+  });
+
   it('шапка и итоги читаются, даже если чтец PDF отдал двоеточие отдельным куском', () => {
     // «Владелец:» → «Владелец» + «:»; куски стоят на той же строке чуть правее.
     const split = onePage().map((page) =>
@@ -237,6 +270,25 @@ function single(desc: string[], amount: '+ 100.00 ₽' | '- 100.00 ₽') {
   return parseOzonStatement([[...header('1 000.00 ₽'), ...body.items, ...totals]]);
 }
 
+describe('ozonCard', () => {
+  const row = (text: string) => ({ text }) as Parameters<typeof ozonCard>[0][number];
+
+  it('последние четыре цифры карты из оплат; при нескольких картах — самая частая', () => {
+    expect(
+      ozonCard([
+        row('Оплата товаров по карте 1111 сумма 10.00 в A B RU дата 2026-12-01 время 10:00:00'),
+        row('Оплата товаров по карте 2222 сумма 10.00 в A B RU дата 2026-12-01 время 10:00:00'),
+        row('Взнос наличных денежных средств по карте 2222 сумма 5.00 в ATM X RU'),
+      ]),
+    ).toBe('2222');
+  });
+
+  it('нет ни одной карты — null; число длиннее четырёх цифр картой не считается', () => {
+    expect(ozonCard([row('Перевод собственных средств'), row('по карте 123456 что-то')])).toBeNull();
+    expect(ozonCard([])).toBeNull();
+  });
+});
+
 describe('настоящие формулировки банка', () => {
   const decide = (s: ReturnType<typeof single>) =>
     classifyRow(s.rows[0] as (typeof s.rows)[number], ozonPresets(s.owner), () => undefined);
@@ -247,6 +299,11 @@ describe('настоящие формулировки банка', () => {
     [['Платеж в пользу', 'Оператор, 9000000000.', 'НДС не облагается'], '- 100.00 ₽'],
   ] as const)('импортируется: %j', (desc, amount) => {
     expect(decide(single([...desc], amount))).toEqual({ action: 'import', categoryId: null, ruled: true });
+  });
+
+  it('пробелы перед знаками препинания, оставленные чтецом PDF, убираются', () => {
+    const s = single(['Перевод по СБП', '. Получатель', ': Анна Ивановна К', '. Без НДС', ', договор 1'], '- 100.00 ₽');
+    expect(s.rows[0]?.text).toBe('Перевод по СБП. Получатель: Анна Ивановна К. Без НДС, договор 1');
   });
 
   it('СБП от самого себя пропускается, хотя банк ставит пробел перед двоеточием', () => {

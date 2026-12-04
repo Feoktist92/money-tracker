@@ -1,3 +1,4 @@
+export { rememberAccountCard } from './model/accountCard';
 export {
   type AccountInput,
   createAccount,

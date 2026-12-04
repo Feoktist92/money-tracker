@@ -4,12 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardInset } from '@/shared/lib/keyboard';
 import { useTokens } from '@/shared/theme/useTokens';
-import { AppText } from '@/shared/ui/AppText';
 
-import { sheetBottomPadding } from '../model/sheetLayout';
+import { AppText } from '../AppText';
+import { sheetBottomPadding } from './sheetBottomPadding';
 
 /**
- * Нижнее окно выбора поверх шторки суммы (дата, счёт и категория, теги): затемнение закрывает окно, «Назад» тоже.
+ * Нижнее окно выбора (дата, счёт и категория, теги, строка выписки): затемнение закрывает окно, «Назад» тоже.
  * Монтируется только пока открыто: состояние содержимого каждый раз начинается заново.
  */
 export function PickerSheet({

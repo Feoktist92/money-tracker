@@ -89,14 +89,30 @@ function startRow(line: readonly TextItem[]): Draft | null {
   };
 }
 
+const HEADER_WORDS = new Set(
+  'дата операции документа документ номер назначение платежа сумма в рублях валюте остаток после мск'.split(' '),
+);
+
+/** Шапка таблицы начинается с «Дата …» в колонке дат: у самих операций там только даты. */
+const startsHeader = (line: readonly TextItem[]): boolean =>
+  (inColumn(line, COLUMN.date, COLUMN.doc)[0] ?? '').startsWith('Дата');
+
+/** Строка, где нет ничего, кроме слов из названий колонок. */
+const onlyHeaderWords = (line: readonly TextItem[]): boolean =>
+  line
+    .flatMap((i) => i.str.toLowerCase().split(/[^а-яё]+/))
+    .filter(Boolean)
+    .every((word) => HEADER_WORDS.has(word)) && !line.some((i) => /\d/.test(i.str));
+
 /**
- * Назначение одной строкой. Переносы по краям колонки оставляют следы: «2026-12- 03» и «Отправитель :» склеиваются.
+ * Назначение одной строкой. Переносы по краям колонки и нарезка чтецом PDF оставляют следы: «2026-12- 03»,
+ * «Отправитель :» и «Анна К .» склеиваются.
  */
 const joinText = (parts: readonly string[]): string =>
   parts
     .join(' ')
     .replace(/(\d)-\s+(?=\d)/g, '$1-')
-    .replace(/\s+:/g, ':')
+    .replace(/\s+([:.,;])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -149,6 +165,7 @@ export function parseOzonStatement(pages: readonly (readonly TextItem[])[]): Sta
   const drafts: Draft[] = [];
   let current: Draft | null = null;
   let tableOver = false;
+  let inHeader = false;
   let isOzon = false;
 
   const TOTAL_LINES = [
@@ -184,6 +201,15 @@ export function parseOzonStatement(pages: readonly (readonly TextItem[])[]): Sta
         continue;
       }
       if (tableOver) continue;
+      // Шапка повторяется на новых страницах: её строки не относятся ни к какой операции.
+      if (startsHeader(line)) {
+        inHeader = true;
+        continue;
+      }
+      if (inHeader) {
+        if (onlyHeaderWords(line)) continue;
+        inHeader = false;
+      }
 
       const started = startRow(line);
       if (started) {
@@ -238,4 +264,14 @@ export function ozonPresets(owner: string | null): ImportRule[] {
     keep('пособ'),
     keep('платеж в пользу'),
   ];
+}
+
+/** Последние четыре цифры карты из назначений («… по карте 1234 …»); при нескольких картах — самая частая. */
+export function ozonCard(rows: readonly Pick<ParsedRow, 'text'>[]): string | null {
+  const seen = new Map<string, number>();
+  for (const row of rows) {
+    const card = /по карте (\d{4})(?!\d)/.exec(row.text)?.[1];
+    if (card) seen.set(card, (seen.get(card) ?? 0) + 1);
+  }
+  return [...seen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }

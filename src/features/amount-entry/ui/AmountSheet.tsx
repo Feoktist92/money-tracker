@@ -11,9 +11,10 @@ import { fontFamily } from '@/shared/theme/fonts';
 import { useTokens } from '@/shared/theme/useTokens';
 import { AppIcon } from '@/shared/ui/AppIcon';
 import { AppText } from '@/shared/ui/AppText';
+import { sheetBottomPadding } from '@/shared/ui/PickerSheet';
 
 import { useEntryStore } from '../model/entryStore';
-import { previewFits, sheetBottomPadding } from '../model/sheetLayout';
+import { previewFits } from '../model/sheetLayout';
 import { startSlideIn } from '../model/slideIn';
 import {
   actionLabel,

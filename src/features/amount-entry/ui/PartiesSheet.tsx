@@ -2,10 +2,10 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { Chips } from '@/shared/ui/Chips';
+import { PickerSheet } from '@/shared/ui/PickerSheet';
 
 import { partyOptions, resolveParty } from '../model/partyOptions';
 import type { EntryChoices, EntrySession, Party } from '../model/session';
-import { PickerSheet } from './PickerSheet';
 
 /**
  * Выбор счёта и категории правимой операции. Набор полей зависит от вида: расход — счёт и категория расходов, доход —

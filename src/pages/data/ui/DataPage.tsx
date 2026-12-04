@@ -1,3 +1,4 @@
+import { type Href, router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { goBack } from '@/shared/lib/navigation';
@@ -10,7 +11,7 @@ import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 
 import { useDataActions } from '../model/useDataActions';
 
-/** Экран «Данные»: резервная копия, восстановление и экспорт в CSV (импорт выписок добавляется следующими шагами). */
+/** Экран «Данные»: резервная копия, восстановление, импорт выписки и экспорт в CSV. */
 export function DataPage() {
   const t = useTokens();
   const backup = useDataActions();
@@ -49,8 +50,15 @@ export function DataPage() {
           />
         )}
         <AppText variant="label" color={t.inkSecondary} style={styles.section}>
-          Таблицы
+          Выписки и таблицы
         </AppText>
+        <ListRow
+          leading={<AppIcon name="file-down" size={22} color={t.accent} />}
+          title="Импорт выписки"
+          subtitle="PDF Ozon Банка"
+          accessibilityHint="Выбрать файл выписки и проверить операции перед записью"
+          onPress={ignoreWhileBusy(() => router.push('/data/import' as Href))}
+        />
         <ListRow
           leading={<AppIcon name="receipt" size={22} color={t.accent} />}
           title="Экспорт в CSV"

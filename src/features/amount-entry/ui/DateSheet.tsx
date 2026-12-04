@@ -14,8 +14,7 @@ import {
 import { useTokens } from '@/shared/theme/useTokens';
 import { AppIcon } from '@/shared/ui/AppIcon';
 import { AppText } from '@/shared/ui/AppText';
-
-import { PickerSheet } from './PickerSheet';
+import { PickerSheet } from '@/shared/ui/PickerSheet';
 
 function MonthArrow({
   label,

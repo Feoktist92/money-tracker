@@ -7,9 +7,9 @@ import { ActionButton } from '@/shared/ui/ActionButton';
 import { AppText } from '@/shared/ui/AppText';
 import { Field } from '@/shared/ui/Field';
 import { MultiChips } from '@/shared/ui/MultiChips';
+import { PickerSheet } from '@/shared/ui/PickerSheet';
 
 import type { Party } from '../model/session';
-import { PickerSheet } from './PickerSheet';
 
 /**
  * Выбор тегов операции: чипы существующих (несколько) и поле «Новый тег». Новый тег создаётся и сразу выбирается; если

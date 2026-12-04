@@ -11,3 +11,4 @@ export {
   updateCategoryCarry,
 } from './model/categoryEdits';
 export { listCategories } from './model/categories';
+export { ensureCategory } from './model/ensureCategory';
