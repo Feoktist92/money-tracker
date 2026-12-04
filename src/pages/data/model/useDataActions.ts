@@ -41,10 +41,11 @@ function askScope(): Promise<Scope | null> {
     Alert.alert(
       'Экспорт в CSV',
       'Какие операции выгрузить?',
+      // На Android три кнопки показываются снизу вверх: первая — внизу. Отмена внизу, частый выбор сверху.
       [
-        { text: 'Текущий период', onPress: () => resolve('period') },
-        { text: 'Всё время', onPress: () => resolve('all') },
         { text: 'Отмена', style: 'cancel', onPress: () => resolve(null) },
+        { text: 'Всё время', onPress: () => resolve('all') },
+        { text: 'Текущий период', onPress: () => resolve('period') },
       ],
       { cancelable: true, onDismiss: () => resolve(null) },
     ),

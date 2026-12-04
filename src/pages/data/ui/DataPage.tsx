@@ -28,14 +28,14 @@ export function DataPage() {
         <ListRow
           leading={<AppIcon name="archive" size={22} color={t.accent} />}
           title="Сделать бэкап"
-          subtitle="Все счета, операции и настройки одним файлом"
+          subtitle="Весь учёт одним файлом"
           accessibilityHint="Подготовить файл и выбрать, куда его отправить"
           onPress={ignoreWhileBusy(backup.createBackup)}
         />
         <ListRow
           leading={<AppIcon name="archive-restore" size={22} color={t.accent} />}
           title="Восстановить из бэкапа"
-          subtitle="Заменит текущие данные содержимым файла"
+          subtitle="Заменит текущие данные"
           accessibilityHint="Выбрать файл бэкапа"
           onPress={ignoreWhileBusy(backup.restoreFromFile)}
         />
@@ -43,7 +43,7 @@ export function DataPage() {
           <ListRow
             leading={<AppIcon name="archive" size={22} color={t.inkSecondary} />}
             title="Копия перед восстановлением"
-            subtitle="Данные, которые были до последней замены"
+            subtitle="Что было до замены"
             accessibilityHint="Отправить файл с прежними данными"
             onPress={ignoreWhileBusy(backup.shareSafetyCopy)}
           />
