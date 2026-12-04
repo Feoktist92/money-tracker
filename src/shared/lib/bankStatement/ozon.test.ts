@@ -151,6 +151,22 @@ describe('parseOzonStatement', () => {
     expect(rows[1]?.text).toBe('Перевод собственных средств. Без НДС.');
   });
 
+  it('шапка и итоги читаются, даже если чтец PDF отдал двоеточие отдельным куском', () => {
+    // «Владелец:» → «Владелец» + «:»; куски стоят на той же строке чуть правее.
+    const split = onePage().map((page) =>
+      page.flatMap((i) => {
+        const at = i.str.indexOf(':');
+        const isLabel = i.x < 60 && at > 0 && !/\d$/.test(i.str.slice(0, at));
+        return isLabel ? [item(i.str.slice(0, at), i.x, i.y), item(i.str.slice(at), i.x + 1, i.y)] : [i];
+      }),
+    );
+    expect(parseOzonStatement(split)).toMatchObject({
+      openingBalance: 100_000,
+      closingBalance: 130_000,
+      period: { from: '2026-12-01', to: '2026-12-03' },
+    });
+  });
+
   it('тысячи могут разделяться неразрывным пробелом', () => {
     const nbsp = (s: string) => s.replace(/(\d) (\d{3})/g, '$1\u00A0$2');
     const pages = onePage().map((p) => p.map((i) => ({ ...i, str: nbsp(i.str) })));

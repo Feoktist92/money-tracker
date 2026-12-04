@@ -160,7 +160,11 @@ export function parseOzonStatement(pages: readonly (readonly TextItem[])[]): Sta
 
   for (const page of pages) {
     for (const line of toLines(page)) {
-      const whole = line.map((i) => i.str).join(' ');
+      // Чтец PDF может отдать двоеточие отдельным куском: «Владелец : …».
+      const whole = line
+        .map((i) => i.str)
+        .join(' ')
+        .replace(/\s+:/g, ':');
       if (/ОЗОН Банк|Ozon Банк/i.test(whole)) isOzon = true;
       const ownerMatch = /^Владелец:\s*(.+)$/.exec(whole);
       if (ownerMatch) owner = ownerMatch[1]?.trim() ?? null;
