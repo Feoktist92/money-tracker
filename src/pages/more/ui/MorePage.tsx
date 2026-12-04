@@ -67,6 +67,14 @@ export function MorePage() {
           onPress={go('/categories')}
           trailing={chevron}
         />
+        <ListRow
+          leading={<AppIcon name="archive" size={22} color={t.accent} />}
+          title="Данные"
+          subtitle="Бэкап, восстановление, экспорт"
+          accessibilityHint="Открыть раздел с резервной копией"
+          onPress={go('/data')}
+          trailing={chevron}
+        />
         {__DEV__ && (
           <View style={styles.dev}>
             <Button variant="secondary" isDisabled={busy} onPress={confirmDemo}>

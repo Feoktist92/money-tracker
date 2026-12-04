@@ -17,6 +17,7 @@ export {
   type PeriodSummary,
   summarizePeriod,
 } from './model/history';
+export { EXPORT_HEADER, transactionsToCsv } from './model/exportCsv';
 export { activeFilterCount, ALL_TIME, EMPTY_FILTER, filterRows, type HistoryFilter } from './model/historyFilter';
 export {
   checkTagName,
