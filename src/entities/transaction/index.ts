@@ -18,6 +18,13 @@ export {
   summarizePeriod,
 } from './model/history';
 export { EXPORT_HEADER, transactionsToCsv } from './model/exportCsv';
+export {
+  findImportedHashes,
+  type ImportItem,
+  type ImportResult,
+  importTransactions,
+  undoImport,
+} from './model/importOps';
 export { activeFilterCount, ALL_TIME, EMPTY_FILTER, filterRows, type HistoryFilter } from './model/historyFilter';
 export {
   checkTagName,

@@ -6,6 +6,7 @@ import {
   tags,
   transactions,
   transactionTags,
+  rules,
 } from '@/shared/db/schema';
 import { seedDefaults } from '@/shared/db/seed';
 import { createTestDb, insertTestTransaction, seededIds } from '@/shared/db/testing';
@@ -81,6 +82,19 @@ async function filledDb(): Promise<{ db: Db; ids: Awaited<ReturnType<typeof seed
   db.insert(transactionTags).values({ transactionId: expense, tagId: 't2' }).run();
   db.insert(limitOverrides).values({ categoryId: food, period: '2026-12', amount: 2_000_000 }).run();
   db.insert(settings).values({ key: 'monthStartDay', value: '5' }).run();
+  db.insert(rules)
+    .values({
+      id: 'r1',
+      pattern: 'пятёрочка',
+      matchField: 'merchant',
+      action: 'categorize',
+      categoryId: food,
+      sortOrder: 1,
+    })
+    .run();
+  db.insert(rules)
+    .values({ id: 'r2', pattern: 'собственных средств', matchField: 'description', action: 'skip', sortOrder: 2 })
+    .run();
   return { db, ids };
 }
 
@@ -92,6 +106,7 @@ const dump = (db: Db) => ({
   transactionTags: db.select().from(transactionTags).all(),
   limitOverrides: db.select().from(limitOverrides).all(),
   settings: db.select().from(settings).all(),
+  rules: db.select().from(rules).all(),
 });
 
 const sorted = <T extends Record<string, unknown>>(rows: T[], key: string): T[] =>
@@ -134,6 +149,7 @@ describe('круг: выгрузить → восстановить', () => {
     expect(sorted(after.transactionTags, 'tagId')).toEqual(sorted(before.transactionTags, 'tagId'));
     expect(after.limitOverrides).toEqual(before.limitOverrides);
     expect(after.settings).toEqual(before.settings);
+    expect(sorted(after.rules, 'id')).toEqual(sorted(before.rules, 'id'));
   });
 
   it('заменяет то, что было в базе, а не дописывает к нему', async () => {
@@ -328,5 +344,25 @@ describe('validateBackup: допуски', () => {
     const b = viaFile(exportBackup(db, NOW)) as Backup;
     row(b.tables.transactions, 0).amount = 99_999_999_999;
     expect(row(validateBackup(viaFile(b)).tables.transactions).amount).toBe(99_999_999_999);
+  });
+});
+
+describe('правила импорта в бэкапе', () => {
+  it('бэкап без раздела правил (сделан до них) читается и восстанавливается без правил, старые правила стираются', async () => {
+    const { db } = await filledDb();
+    const file = viaFile(exportBackup(db, NOW)) as { tables: Record<string, unknown> };
+    delete file.tables.rules;
+
+    const { db: target } = await filledDb();
+    restoreBackup(target, validateBackup(file));
+    expect(target.select().from(rules).all()).toEqual([]);
+  });
+
+  it('правило с категорией, которой нет в файле, отклоняется; rules не массивом — тоже', async () => {
+    const { db } = await filledDb();
+    const bad = viaFile(exportBackup(db, NOW)) as Backup;
+    row(bad.tables.rules).categoryId = 'нет такой';
+    expect(() => validateBackup(viaFile(bad))).toThrow(/rules.*категори/);
+    expect(() => validateBackup({ ...bad, tables: { ...bad.tables, rules: {} } })).toThrow(/rules/);
   });
 });

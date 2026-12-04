@@ -6,6 +6,7 @@ import {
   tags,
   transactions,
   transactionTags,
+  rules,
 } from '@/shared/db/schema';
 import { SEED_FLAG_KEY } from '@/shared/db/seed';
 import type { Db } from '@/shared/db/types';
@@ -29,6 +30,7 @@ export interface Backup {
     transactionTags: Row<typeof transactionTags>[];
     limitOverrides: Row<typeof limitOverrides>[];
     settings: Row<typeof settings>[];
+    rules: Row<typeof rules>[];
   };
 }
 
@@ -64,6 +66,7 @@ export function exportBackup(db: Db, now: Date = new Date()): Backup {
       transactionTags: db.select().from(transactionTags).all(),
       limitOverrides: db.select().from(limitOverrides).all(),
       settings: db.select().from(settings).all(),
+      rules: db.select().from(rules).all(),
     },
   };
 }
@@ -172,7 +175,20 @@ const SPECS: { [T in TableName]: Record<string, Spec> } = {
     updatedAt: stamp,
   },
   settings: { key: name, value: text, createdAt: stamp, updatedAt: stamp },
+  rules: {
+    id: text,
+    pattern: name,
+    matchField: { type: ['merchant', 'description'] },
+    action: { type: ['categorize', 'skip'] },
+    categoryId: nullText,
+    sortOrder: int(0),
+    createdAt: stamp,
+    updatedAt: stamp,
+  },
 };
+
+/** Таблицы, появившиеся после первой версии формата: в старом файле их может не быть, это пустой список. */
+const ADDED_LATER: ReadonlySet<TableName> = new Set(['rules']);
 
 const TABLES = Object.keys(SPECS) as TableName[];
 
@@ -226,6 +242,7 @@ const KEYS: { [T in TableName]: (row: Backup['tables'][T][number]) => string } =
   transactionTags: (r) => `${r.transactionId}\u0000${r.tagId}`,
   limitOverrides: (r) => `${r.categoryId}\u0000${r.period}`,
   settings: (r) => r.key,
+  rules: (r) => r.id,
 };
 
 function checkUnique(table: TableName, rows: readonly unknown[]): void {
@@ -251,7 +268,9 @@ export function validateBackup(raw: unknown): Backup {
     throw new BackupError('Бэкап создан более новой версией приложения: обновите «Монеты» и повторите');
   }
   const rawTables = raw.tables;
-  const parsed = Object.fromEntries(TABLES.map((t) => [t, readTable(t, rawTables[t])])) as Backup['tables'];
+  const parsed = Object.fromEntries(
+    TABLES.map((t) => [t, readTable(t, rawTables[t] === undefined && ADDED_LATER.has(t) ? [] : rawTables[t])]),
+  ) as Backup['tables'];
   for (const t of TABLES) checkUnique(t, parsed[t]);
   checkTags(parsed);
   checkReferences(parsed);
@@ -304,6 +323,11 @@ function checkReferences(t: Backup['tables']): void {
       throw new BackupError(`transactionTags, строка ${i + 1}: операция не найдена в файле`);
     if (!tagIds.has(link.tagId)) throw new BackupError(`transactionTags, строка ${i + 1}: тег не найден в файле`);
   });
+  t.rules.forEach((rule, i) => {
+    if (rule.categoryId !== null && !categoryIds.has(rule.categoryId)) {
+      throw new BackupError(`rules, строка ${i + 1}: категория не найдена в файле`);
+    }
+  });
   t.limitOverrides.forEach((o, i) => {
     if (!categoryIds.has(o.categoryId))
       throw new BackupError(`limitOverrides, строка ${i + 1}: категория не найдена в файле`);
@@ -329,6 +353,7 @@ function insertAll<T>(rows: T[], insert: (chunk: T[]) => void): void {
 export function restoreBackup(db: Db, backup: Backup): void {
   const t = backup.tables;
   db.transaction((tx) => {
+    tx.delete(rules).run();
     tx.delete(transactionTags).run();
     tx.delete(limitOverrides).run();
     tx.delete(transactions).run();
@@ -347,6 +372,7 @@ export function restoreBackup(db: Db, backup: Backup): void {
       : [{ key: SEED_FLAG_KEY, value: JSON.stringify(Date.now()), createdAt: Date.now(), updatedAt: Date.now() }];
     insertAll([...t.settings, ...flag], (c) => tx.insert(settings).values(c).run());
     insertAll(t.transactions, (c) => tx.insert(transactions).values(c).run());
+    insertAll(t.rules, (c) => tx.insert(rules).values(c).run());
     insertAll(t.limitOverrides, (c) => tx.insert(limitOverrides).values(c).run());
     insertAll(t.transactionTags, (c) => tx.insert(transactionTags).values(c).run());
   });

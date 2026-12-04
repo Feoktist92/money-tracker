@@ -1,4 +1,4 @@
-// Схема SQLite (PLAN §3) для фаз 1–4. recurring, rules и pending_ops добавятся миграциями в фазах 6–8.
+// Схема SQLite (PLAN §3) для фаз 1–6. recurring и pending_ops добавятся миграциями в фазах 7–8.
 // Файл читает drizzle-kit в Node: никаких алиасов '@/…' и импортов из приложения.
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -105,6 +105,19 @@ export const limitOverrides = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.categoryId, t.period] })],
 );
+
+/** Правила импорта выписки (общие с разбором уведомлений в фазе 7): первое подошедшее по порядку. */
+export const rules = sqliteTable('rules', {
+  id: text('id').primaryKey(),
+  /** Подстрока, без учёта регистра. */
+  pattern: text('pattern').notNull(),
+  matchField: text('match_field', { enum: ['merchant', 'description'] }).notNull(),
+  action: text('action', { enum: ['categorize', 'skip'] }).notNull(),
+  /** Только у «categorize»; без категории правило не имеет смысла и удаляется вместе с ней. */
+  categoryId: text('category_id').references(() => categories.id, { onDelete: 'cascade' }),
+  sortOrder: integer('sort_order').notNull().default(0),
+  ...timestamps,
+});
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
